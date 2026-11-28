@@ -345,7 +345,7 @@ function computeH() {
   if (!S.cal.corners) { S.cal.corners = defaultCorners(); S.cal.screen = screenSize(); }
   const [wmm, hmm] = calMM(); CW = wmm*U; CH = hmm*U;
   const [sw, sh] = screenSize();
-  const corners = S.step === 'prep' && !S.calib ? flatCorners() : S.cal.corners;
+  const corners = S.step === 'prep' && !S.calib && S.tab !== 'mat' ? flatCorners() : S.cal.corners;
   const [[x0,y0],[x1,y1],[x2,y2],[x3,y3]] = corners.map(([u,v]) => [u*sw, v*sh]);
   const dx1 = x1-x2, dx2 = x3-x2, dx3 = x0-x1+x2-x3, dy1 = y1-y2, dy2 = y3-y2, dy3 = y0-y1+y2-y3;
   let a,b,c,d,e,f,g,h;
@@ -1129,7 +1129,13 @@ function renderDisplay() {
   $('gBright').value = D.gridBright; $('bOn').checked = D.bias; $('bW').value = D.biasW; $('bBright').value = D.biasBright; $('snapOn').checked = S.snap;
   $('sens').value = S.sens;
 }
-document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; renderPanel(); });
+// the Mat tab is the Mat step: always the calibrated (keystoned) view with the corners showing
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
+  const t = b.dataset.tab;
+  if (t === 'mat' && S.step !== 'mat') { setStep('mat'); return; }
+  if (t !== 'mat' && S.step === 'mat') { S.tab = t; toggleCal(false); return; }
+  S.tab = t; renderPanel();
+});
 const edit = fn => () => { const o = cur(); if (!o) return; commit(); const f = followers(o); fn(o); paint(o); if (o.fx === f[0]?.p.fx || !f.length) carry(o, f); if (isPiece(o)) o.detached = true; renderProps(); save(); };
 $('pName').oninput = ev => { const o = cur(); if (o) { o.name = ev.target.value; save(); } };
 $('pName').onchange = () => renderPanel();

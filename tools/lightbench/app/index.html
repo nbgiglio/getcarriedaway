@@ -100,6 +100,13 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 body.hidectl #chip{display:block}
 body.hidectl #rail,body.hidectl #drawer,body.hidectl #ctx,body.hidectl .handle{display:none!important}
 body.hidectl .obj.sel{outline:none}
+#calbar{position:fixed;z-index:10001;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 16px);display:none;align-items:center;gap:6px;padding:6px;border-radius:12px;background:#0d0f12e6;border:1px solid #2a2f37}
+#calbar .tb{height:44px;min-width:44px;justify-content:center;padding:0 10px;background:#1b1f25}
+#calbar .tb[aria-pressed="true"]{border-color:#ff5a4d;color:#ff5a4d}
+#calbar .sep{width:1px;height:28px;background:#2a2f37}
+body.calfocus #calbar{display:flex}
+body.calfocus #toast{bottom:calc(env(safe-area-inset-bottom,0px) + 84px)}
+body.calfocus #rail,body.calfocus #drawer,body.calfocus #ctx,body.calfocus #zoomChip,body.calfocus #banner{display:none!important}
 #zoomChip{position:fixed;z-index:10001;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 12px);padding:8px 14px;border-radius:999px;border:1px solid #ff5a4d;background:#200c0a;color:#ff8a80;font:500 12px var(--mono);cursor:pointer}
 #banner{position:fixed;z-index:20003;left:50%;top:calc(env(safe-area-inset-top,0px) + 70px);transform:translateX(-50%);max-width:min(440px,calc(100vw - 32px));flex-direction:column;align-items:stretch;padding:14px;gap:8px}
 #banner p{margin:0;font-size:13px;line-height:1.5}
@@ -257,6 +264,13 @@ body.dragging #drop{display:grid}
 </aside>
 
 <button id="chip">CONTROLS · H</button>
+<div id="calbar" role="toolbar" aria-label="Corner adjustment">
+  <button class="tb" data-cc="0">A</button><button class="tb" data-cc="1">B</button><button class="tb" data-cc="2">C</button><button class="tb" data-cc="3">D</button>
+  <span class="sep"></span>
+  <button class="tb" data-cn="-1,0" aria-label="Nudge left">←</button><button class="tb" data-cn="0,-1" aria-label="Nudge up">↑</button><button class="tb" data-cn="0,1" aria-label="Nudge down">↓</button><button class="tb" data-cn="1,0" aria-label="Nudge right">→</button>
+  <span class="sep"></span>
+  <button class="tb" id="calShow">Show menus</button><button class="tb go" id="calDoneBtn">Done</button>
+</div>
 <button id="zoomChip" hidden></button>
 <div id="banner" class="bar" hidden><p><b>Check your calibration.</b> The screen changed size, so the grid may no longer match your mat and the pattern may not be true size.</p><div class="btns"><button class="tb go" id="bReCal">Recalibrate corners</button><button class="tb" id="bIgnore">Ignore</button></div></div>
 <input type="file" id="file" accept="application/pdf,.pdf,image/*,.svg" multiple hidden>
@@ -351,7 +365,7 @@ function buildGrid() {
 const handles = ['A','B','C','D'].map((lbl, i) => {
   const el = document.createElement('div');
   el.className = 'handle'; el.textContent = lbl; el.hidden = true; stage.appendChild(el);
-  el.addEventListener('pointerdown', ev => { ev.stopPropagation(); el.setPointerCapture(ev.pointerId); el._drag = true; S.calCorner = i; placeHandles(); renderMat(); });
+  el.addEventListener('pointerdown', ev => { ev.stopPropagation(); el.setPointerCapture(ev.pointerId); el._drag = true; S.calCorner = i; placeHandles(); renderMat(); renderCalbar(); });
   el.addEventListener('pointermove', ev => {
     if (!el._drag) return;
     const r = stage.getBoundingClientRect();
@@ -898,7 +912,7 @@ function bringToMat(w) {
 function renderCtx() {
   const c = $('ctx'); let h = '';
   const sl = selLineObj();
-  if (S.calib) h = `<span class="msg">Drag each red corner onto the matching corner of your mat. Arrows in the Mat tab fine-tune.</span><button class="tb go" data-a="calDone">Done</button>`;
+  if (S.calib) h = `<span class="msg">Drag each red corner onto the matching corner of your mat. Arrows in the Mat tab fine-tune.</span><button class="tb" data-a="calFocus">Hide menus</button><button class="tb go" data-a="calDone">Done</button>`;
   else if (S.tool === 'mark') h = `<span class="msg">Tap inside each piece</span><div class="seg"><button class="tb" data-a="mShape" aria-pressed="${S.markMode === 'shape'}" title="Take the whole outline, inner lines and all">Shape</button><button class="tb" data-a="mFill" aria-pressed="${S.markMode === 'fill'}" title="Fill just the area you tap, up to the nearest line">Fill</button></div><button class="tb" data-a="find">✦ Find for me</button><button class="tb go" data-a="done">Done</button>`;
   else if (S.tool === 'bring') h = `<span class="msg">The brass outline is your mat. Tap the area you want on it.</span><button class="tb" data-a="done">Cancel</button>`;
   else if (sl && S.grainMenu) h = `<span class="msg">How is this piece cut?</span><button class="tb" data-a="g90">Straight grain 0°</button><button class="tb" data-a="g135">Bias ⟋</button><button class="tb" data-a="g45">Bias ⟍</button><button class="tb" data-a="g0">Cross grain 90°</button><button class="tb" data-a="gx">Cancel</button>`;
@@ -909,7 +923,7 @@ function renderCtx() {
 $('ctx').onclick = ev => {
   const a = ev.target.closest('[data-a]')?.dataset.a; if (!a) return;
   ({
-    calDone: () => toggleCal(false), mShape: () => { S.markMode = 'shape'; renderCtx(); }, mFill: () => { S.markMode = 'fill'; renderCtx(); },
+    calDone: () => toggleCal(false), calFocus: () => setCalFocus(true), mShape: () => { S.markMode = 'shape'; renderCtx(); }, mFill: () => { S.markMode = 'fill'; renderCtx(); },
     find: findPieces, done: () => setTool('move'), grain: () => { S.grainMenu = true; renderCtx(); }, gx: () => { S.grainMenu = false; renderCtx(); },
     g90: () => makeGrain(90), g135: () => makeGrain(135), g45: () => makeGrain(45), g0: () => makeGrain(0),
     flip: flipAcross, mirror: mirrorOnFold, del: deleteLine,
@@ -1058,7 +1072,13 @@ document.querySelectorAll('#cUnit [data-u]').forEach(b => b.onclick = () => {
 });
 const calInput = () => { S.cal.w = Math.max(1, +$('cW').value || 1); S.cal.h = Math.max(1, +$('cH').value || 1); computeH(); save(); };
 $('cW').onchange = calInput; $('cH').onchange = calInput;
-const toggleCal = on => { S.calib = on ?? !S.calib; if (S.calib) { S.tab = 'mat'; $('drawer').hidden = false; } computeH(); renderPanel(); renderCtx(); };
+const toggleCal = on => { S.calib = on ?? !S.calib; if (S.calib) { S.tab = 'mat'; $('drawer').hidden = false; } else setCalFocus(false); computeH(); renderPanel(); renderCtx(); };
+const renderCalbar = () => document.querySelectorAll('#calbar [data-cc]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.cc === S.calCorner));
+function setCalFocus(on) { document.body.classList.toggle('calfocus', on); if (on) { renderCalbar(); toast('Menus hidden. Drag the corners, or pick one and nudge it. Show menus brings them back.'); } }
+document.querySelectorAll('#calbar [data-cc]').forEach(b => b.onclick = () => { S.calCorner = +b.dataset.cc; placeHandles(); renderMat(); renderCalbar(); });
+document.querySelectorAll('#calbar [data-cn]').forEach(b => b.onclick = () => { const [x, y] = b.dataset.cn.split(',').map(Number); nudgeCorner(x, y); });
+$('calShow').onclick = () => setCalFocus(false);
+$('calDoneBtn').onclick = () => toggleCal(false);
 $('bCal').onclick = () => toggleCal();
 document.querySelectorAll('#cPick [data-c]').forEach(b => b.onclick = () => { S.calCorner = +b.dataset.c; if (!S.calib) toggleCal(true); placeHandles(); renderMat(); });
 document.querySelectorAll('#cStep [data-s]').forEach(b => b.onclick = () => { S.calStep = +b.dataset.s; renderMat(); });
@@ -1124,7 +1144,7 @@ document.addEventListener('keydown', ev => {
   const k = ev.key, mod = ev.metaKey || ev.ctrlKey;
   if (mod && k.toLowerCase() === 'z') { ev.preventDefault(); ev.shiftKey ? redoFn() : undo(); return; }
   if (mod) return;
-  if (k === 'Escape') { if (S.quiet) setQuiet(false); else if (S.calib) toggleCal(false); else if (S.tool !== 'move') setTool('move'); else select(null); return; }
+  if (k === 'Escape') { if (S.quiet) setQuiet(false); else if (document.body.classList.contains('calfocus')) setCalFocus(false); else if (S.calib) toggleCal(false); else if (S.tool !== 'move') setTool('move'); else select(null); return; }
   const keys = { q: () => setQuiet(!S.quiet), h: () => setHide(!S.hideCtl), f: fullscreen, v: () => setTool('move'), l: () => setTool('line'), m: () => setTool('mark'),
     g: () => disp('grid', !S.disp.grid), t: () => disp('bias', !S.disp.bias), n: () => { S.snap = !S.snap; renderDisplay(); renderCtx(); toast(`Snap ${S.snap ? 'on' : 'off'}`); }, 0: resetView };
   if (keys[k.toLowerCase()] && !ev.shiftKey) { keys[k.toLowerCase()](); return; }

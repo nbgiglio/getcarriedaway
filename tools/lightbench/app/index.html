@@ -104,6 +104,7 @@ body.hidectl .obj.sel{outline:none}
 #pzbar{display:flex;gap:4px;width:100%}#pzbar .tb{flex:1;justify-content:center;height:36px;padding:0 8px;font-size:14px}#pzbar #pzFit{flex:2;gap:6px}#pzPct{font:12px var(--mono);color:var(--dim)}
 body:not(.prep) #pzbar{display:none!important}
 #zoomChip.neutral{border-color:var(--line-3,#4a4d55);background:#14171c;color:#c9cbd0}
+.list li.whole .nm{font-weight:700}.list .tag{font:600 11px var(--mono);color:var(--dim);white-space:nowrap}.list .cutb{font-size:15px}.list .cutb[aria-pressed="true"]{color:var(--accent)}
 #steps{display:flex;gap:4px;width:100%}
 #steps button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 6px;border-radius:8px;border:1px solid transparent;background:var(--chip);cursor:pointer;font:600 13px var(--sans);color:var(--dim)}
 #steps button b{font:700 11px var(--mono);letter-spacing:.08em}
@@ -234,13 +235,12 @@ body.dragging #drop{display:grid}
   <div class="pane" data-pane="pieces">
     <div class="sec">
       <div class="btns"><button class="tb go" id="bMark2">Mark pieces</button><button class="tb" id="bHome">Put pieces back on the sheet</button></div>
-      <label class="chk"><input type="checkbox" id="oSheet">Show the PDF sheet</label>
       <label class="chk"><input type="checkbox" id="oOne">Show one piece at a time</label>
       <div class="pair" id="oneNav" hidden><button class="tb" id="bPrev" style="flex:none">←</button><span id="oneName" style="text-align:center;color:var(--ink);font-size:13px"></span><button class="tb" id="bNext" style="flex:none">→</button></div>
       <label class="chk"><input type="checkbox" id="oDim">Dim pieces already cut</label>
     </div>
     <div class="sec">
-      <h2>Pattern pieces</h2>
+      <h2>Pattern pieces</h2><p class="note" style="margin:0">Tick to select; tick several to move them together. ✂ marks a piece as cut.</p>
       <ul class="list" id="pieces"></ul>
       <p class="empty" id="noPieces">No pieces marked yet. Mark them once and you can project them one at a time and tick them off as you cut.</p>
     </div>
@@ -317,7 +317,7 @@ const S = {
   tool: 'move', markMode: 'shape', snap: true, lock: false,
   sel: null, selLine: null, grainMenu: false,
   showSheet: true, onlyOne: false, dimCut: true,
-  cutMode: 'lasso', view: { z: 1, tx: 0, ty: 0 }, pz: { z: 1, tx: 0, ty: 0 }, sens: 200, tab: 'pattern', step: 'prep',
+  cutMode: 'lasso', multi: new Set(), view: { z: 1, tx: 0, ty: 0 }, pz: { z: 1, tx: 0, ty: 0 }, sens: 200, tab: 'pattern', step: 'prep',
   calib: false, calCorner: 0, calStep: 1, quiet: false, hideCtl: false,
 };
 let setups = [];
@@ -447,7 +447,7 @@ const isPiece = o => !!o && o.kind === 'piece';
 const oneCurrent = () => { const l = S.pieces.filter(p => !p.hidden); return l.find(p => p.id === S.oneId) || l[0]; };
 function visible(o) {
   if (o.hidden) return false;
-  if (!isPiece(o)) return S.showSheet || S.tool === 'mark' || S.tool === 'scissors';
+  if (!isPiece(o)) return !(S.onlyOne && S.tool !== 'mark' && S.tool !== 'scissors');
   if (S.onlyOne && S.tool !== 'mark') return o === oneCurrent();
   return true;
 }
@@ -490,7 +490,7 @@ function paint(o) {
   if (isPiece(s) && s !== o && !S.onlyOne) op *= .3;
   el.style.opacity = op;
   el.style.setProperty('--k', 1/(o.scale*S.view.z));
-  el.classList.toggle('sel', o.id === S.sel);
+  el.classList.toggle('sel', o.id === S.sel || S.multi.has(o.id));
   const svg = el.lastChild;
   svg.setAttribute('viewBox', `${-o.wmm/2} ${-o.hmm/2} ${o.wmm} ${o.hmm}`);
   svg.innerHTML = (o.lines || []).map(l => {
@@ -499,7 +499,7 @@ function paint(o) {
   }).join('');
 }
 const paintAll = () => all().forEach(paint);
-function select(id, line = null) { S.sel = id; S.selLine = line; S.grainMenu = false; paintAll(); renderPanel(); renderCtx(); }
+function select(id, line = null) { S.sel = id; S.multi = new Set(id ? [id] : []); S.selLine = line; S.grainMenu = false; paintAll(); renderPanel(); renderCtx(); }
 
 const sheetOf = p => S.sheets.find(s => s.id === p.src);
 const attached = p => isPiece(p) && !p.detached && !!sheetOf(p);
@@ -657,6 +657,7 @@ async function rebuildFile(f) {
   const idx = S.sheets.findIndex(s => s.fileId === f.id);
   S.sheets = S.sheets.filter(s => s.fileId !== f.id);
   S.sheets.splice(idx < 0 ? S.sheets.length : idx, 0, ...fresh);
+  for (const sh of fresh) { if (sh._mask && (sh._mask.width !== sh.canvas.width || sh._mask.height !== sh.canvas.height)) { sh._mask = null; sh.maskBlob = null; } applyMask(sh); }
   sync(); renderPanel(); save();
 }
 
@@ -721,6 +722,7 @@ function pieceFromMask(sh, m, r, D, holes, name) {
     x: X, y: Y, r: sh.r, fx: sh.fx, scale: sh.scale, cut: false, hidden: false, locked: false, lines: [], src: sh.id };
   p.home = { x: p.x, y: p.y, r: p.r, fx: p.fx };
   p.homeL = [(bx + bw/2)/sh.ppm - sh.wmm/2, (by + bh/2)/sh.ppm - sh.hmm/2];
+  p.detached = true; p._bx = bx; p._by = by;
   return p;
 }
 function dilate(m, w, h, r) {
@@ -757,6 +759,7 @@ function markAt(pt) {
   commit();
   const p = pieceFromMask(sh, m, r, D, true);
   p.seedOf = [sx, sy];
+  eraseFromSheet(sh, p.canvas, p._bx, p._by);
   S.pieces.push(p); sync(); select(p.id); save();
   toast(`Marked ${p.name}`);
 }
@@ -780,7 +783,7 @@ async function findPieces() {
   }
   if (!found.length) { toast('No new closed pieces found. Tap inside each piece instead.'); return; }
   commit();
-  for (const { sh, m, r } of found) { const p = pieceFromMask(sh, m, r, 1, true); p.seedOf = r.seed; S.pieces.push(p); }
+  for (const { sh, m, r } of found) { const p = pieceFromMask(sh, m, r, 1, true); p.seedOf = r.seed; S.pieces.push(p); eraseFromSheet(sh, p.canvas, p._bx, p._by); }
   sync(); renderPanel(); save();
   setTool('move');
   toast(`Found ${found.length} piece${found.length > 1 ? 's' : ''}. Back in Move. Unmark anything that isn't a piece on the Pieces tab.`, 5000);
@@ -895,7 +898,8 @@ function deleteLine() {
 /* ===== gestures ===== */
 const ptrs = new Map(); let G = null, drawing = null;
 function startGesture(mode, moved) {
-  const objs = mode === 'obj' ? [cur()] : mode === 'all' ? all().filter(o => visible(o) && !o.locked) : [];
+  const sel = [...S.multi].map(byId).filter(o => o && visible(o) && !o.locked);
+  const objs = mode === 'obj' ? (sel.length ? sel : [cur()]) : mode === 'all' ? all().filter(o => visible(o) && !o.locked) : [];
   G = { mode, moved, pts: new Map([...ptrs].map(([k, v]) => [k, v.slice()])), objs: objs.filter(Boolean).map(o => ({ o, x: o.x, y: o.y, r: o.r })), view: { ...(pzOn() ? S.pz : S.view) },
         follow: mode === 'obj' ? followers(cur()) : [] };
 }
@@ -918,7 +922,12 @@ stage.addEventListener('pointerdown', ev => {
     }
     const ln = pickLine(w);
     if (ln) select(ln.o.id, { objId: ln.o.id, lineId: ln.l.id });
-    else { const o = pickAt(w); select(o ? o.id : null); }
+    else {
+      const o = pickAt(w);
+      if (o && (ev.shiftKey || ev.metaKey || ev.ctrlKey)) { toggleMulti(o.id); }
+      else if (o && S.multi.has(o.id) && S.multi.size > 1) { S.sel = o.id; paintAll(); renderPanel(); renderCtx(); }
+      else select(o ? o.id : null);
+    }
   }
   ptrs.set(ev.pointerId, m);
   try { stage.setPointerCapture(ev.pointerId); } catch {}
@@ -966,12 +975,14 @@ stage.addEventListener('pointermove', ev => {
     G.objs.forEach(s => { s.o.x = s.x + dx; s.o.y = s.y + dy; paint(s.o); });
     if (G.mode === 'obj') { carry(G.objs[0].o, G.follow); if (isPiece(G.objs[0].o)) G.objs[0].o.detached = true; }
   } else {
-    const [p0, q0] = W0, [p1, q1] = W1, s0 = G.objs[0];
+    const [p0, q0] = W0, [p1, q1] = W1;
     const m0 = [(p0[0]+q0[0])/2, (p0[1]+q0[1])/2], m1 = [(p1[0]+q1[0])/2, (p1[1]+q1[1])/2];
-    const a = Math.atan2(q1[1]-p1[1], q1[0]-p1[0]) - Math.atan2(q0[1]-p0[1], q0[0]-p0[0]);
-    const ox = s0.x - m0[0], oy = s0.y - m0[1], c = Math.cos(a), s = Math.sin(a);
-    s0.o.x = m1[0] + ox*c - oy*s; s0.o.y = m1[1] + ox*s + oy*c; s0.o.r = s0.r + a*180/Math.PI; paint(s0.o);
-    carry(s0.o, G.follow); if (isPiece(s0.o)) s0.o.detached = true;
+    const a = Math.atan2(q1[1]-p1[1], q1[0]-p1[0]) - Math.atan2(q0[1]-p0[1], q0[0]-p0[0]), c = Math.cos(a), sn = Math.sin(a);
+    for (const s0 of G.objs) {
+      const ox = s0.x - m0[0], oy = s0.y - m0[1];
+      s0.o.x = m1[0] + ox*c - oy*sn; s0.o.y = m1[1] + ox*sn + oy*c; s0.o.r = s0.r + a*180/Math.PI; paint(s0.o);
+    }
+    if (G.objs.length === 1) carry(G.objs[0].o, G.follow);
   }
   renderProps();
 });
@@ -1017,6 +1028,7 @@ function renderCtx() {
   else if (sl) h = `<button class="tb" data-a="grain">Make this the grain</button><button class="tb" data-a="flip">Flip across line</button>${isPiece(sl.o) ? '<button class="tb" data-a="mirror">Mirror on fold</button>' : ''}<button class="tb warn" data-a="del">Delete line</button>`;
   else if (S.tool === 'scissors') h = `<span class="msg">${S.cutMode === 'lasso' ? 'Draw around an area to cut it out as its own piece' : 'Draw a line right across a piece to split it in two'}</span><div class="seg"><button class="tb" data-a="cLasso" aria-pressed="${S.cutMode === 'lasso'}">Cut out</button><button class="tb" data-a="cSplit" aria-pressed="${S.cutMode === 'split'}">Split</button></div><button class="tb go" data-a="done">Done</button>`;
   else if (S.tool === 'line') h = `<span class="msg">Draw a straight line along a fold, grainline or edge. Snap ${S.snap ? 'on' : 'off'}.</span><button class="tb" data-a="done">Done</button>`;
+  else if (S.tool === 'move' && S.multi.size > 1) h = `<span class="msg"><b style="color:var(--accent)">${S.multi.size} selected.</b> Drag any of them to move them together. Shift-click or tick in the list to add or remove.</span><button class="tb" data-a="desel">Deselect</button>`;
   else if (S.tool === 'move' && cur()) { const o = cur(); h = `<span class="msg"><b style="color:var(--accent)">${isPiece(o) ? 'Piece' : 'Pattern'} selected:</b> ${o.name.replace(/[<&]/g, '')}. ${o.locked || S.lock ? 'It’s locked.' : 'Drag to move it, two fingers to turn.' + (!isPiece(o) && followers(o).length ? ' Its marked pieces move with it.' : '')}</span><button class="tb" data-a="desel">Deselect</button>`; }
   else if (S.tool === 'move' && all().some(visible)) h = `<span class="msg">${S.showSheet && S.pieces.some(p => attached(p) && sheetShown(p)) ? 'Tap the pattern to select it; marked pieces move with it. To move one piece, untick Show the PDF sheet or pick it on the Pieces tab.' : 'Tap the pattern or a piece to select it. Dragging the empty mat moves everything.'}</span>`;
   c.innerHTML = h; c.hidden = !h;
@@ -1031,6 +1043,24 @@ $('ctx').onclick = ev => {
   })[a]?.();
 };
 /* ===== scissors: cut an area out of the sheet or a piece, or split a piece in two ===== */
+function toggleMulti(id) {
+  if (S.multi.has(id)) { S.multi.delete(id); if (S.sel === id) S.sel = [...S.multi][0] || null; }
+  else { S.multi.add(id); S.sel = id; }
+  S.selLine = null; paintAll(); renderPanel(); renderCtx();
+}
+// the sheet is the 'whole pattern' piece: anything cut or marked out of it is removed from it.
+// The removed areas are kept as a mask so they survive reloads and re-renders.
+function maskedCopy(src, mask) {
+  const c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
+  const x = c.getContext('2d'); x.drawImage(src, 0, 0); x.globalCompositeOperation = 'destination-out'; x.drawImage(mask, 0, 0); return c;
+}
+function eraseFromSheet(sh, pc, bx, by) {
+  const m = document.createElement('canvas'); m.width = sh.canvas.width; m.height = sh.canvas.height;
+  const x = m.getContext('2d'); if (sh._mask) x.drawImage(sh._mask, 0, 0); x.drawImage(pc, bx, by);
+  sh._mask = m; sh._maskDirty = true; sh.cutCount = (sh.cutCount || 0) + 1;
+  sh.canvas = maskedCopy(sh.canvas, pc.width === m.width && pc.height === m.height && !bx && !by ? pc : (() => { const t = document.createElement('canvas'); t.width = m.width; t.height = m.height; t.getContext('2d').drawImage(pc, bx, by); return t; })());
+}
+function applyMask(sh) { if (sh._mask && sh._mask.width === sh.canvas.width && sh._mask.height === sh.canvas.height) sh.canvas = maskedCopy(sh.canvas, sh._mask); }
 function pickAny([X, Y]) {   // like pickAt, but pieces sitting on the sheet count too
   for (const o of all().filter(visible).reverse()) {
     const [lx, ly] = toObj(o, X, Y);
@@ -1059,8 +1089,8 @@ function pieceFromPath(o, path, name) {
   const [X, Y] = fromObj(o, (bx + bw/2)/o.ppm - o.wmm/2, (by + bh/2)/o.ppm - o.hmm/2);
   const p = { id: uid(), kind: 'piece', name: name || `Piece ${S.pieces.length + 1}`, canvas: c, wmm: bw/o.ppm, hmm: bh/o.ppm, ppm: o.ppm,
     x: X, y: Y, r: o.r, fx: o.fx, scale: o.scale, cut: false, hidden: false, locked: false, lines: [], src: sh ? sh.id : null,
-    detached: isPiece(o) ? !!o.detached : false };
-  if (sh && !p.detached) { p.homeL = toObj(sh, X, Y); p.home = { x: X, y: Y, r: p.r, fx: p.fx }; }
+    detached: true, _bx: bx, _by: by };
+  if (!isPiece(o)) { p.homeL = toObj(o, X, Y); p.home = { x: X, y: Y, r: p.r, fx: p.fx }; }
   return p;
 }
 function eraseFromPiece(o, path) {   // keep only what's outside the path
@@ -1076,7 +1106,7 @@ function lassoCut(d) {
   const path = pts.map(q => toPx(o, q));
   const p = pieceFromPath(o, path); if (!p) { toast('Nothing inside that outline'); return; }
   commit();
-  if (isPiece(o)) { const rest = eraseFromPiece(o, path); o.canvas = rest; o._blobOf = null; }
+  if (isPiece(o)) { const rest = eraseFromPiece(o, path); o.canvas = rest; o._blobOf = null; } else eraseFromSheet(o, p.canvas, p._bx, p._by);
   S.pieces.push(p); sync(); select(p.id); renderPanel(); save();
   toast(isPiece(o) ? `Cut ${p.name} out of ${o.name}` : `Cut out ${p.name}`);
 }
@@ -1122,19 +1152,20 @@ function renderPanel() {
   document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === S.tab));
   document.querySelectorAll('.pane').forEach(p => p.hidden = p.dataset.pane !== S.tab);
   const pl = $('pieces'); pl.innerHTML = '';
-  $('noPieces').hidden = S.pieces.length > 0;
-  S.pieces.forEach(p => {
-    const li = document.createElement('li');
-    li.className = [p.id === S.sel && 'on', p.cut && 'cut', p.hidden && 'off'].filter(Boolean).join(' ');
-    li.innerHTML = `<input type="checkbox" title="Cut" aria-label="Cut" ${p.cut ? 'checked' : ''}><span class="nm"></span><button class="sm" data-a="lock" aria-pressed="${!!p.locked}" title="Lock">${p.locked ? ico.lock : ico.unlock}</button><button class="sm" data-a="eye" aria-pressed="${!p.hidden}" title="Show or hide">${p.hidden ? ico.eyeOff : ico.eye}</button>`;
+  $('noPieces').hidden = S.pieces.length + S.sheets.length > 0;
+  [...S.sheets, ...S.pieces].forEach(p => {
+    const li = document.createElement('li'), whole = !isPiece(p), chosen = S.multi.has(p.id) || S.sel === p.id;
+    li.className = [chosen && 'on', p.cut && 'cut', p.hidden && 'off', whole && 'whole'].filter(Boolean).join(' ');
+    li.innerHTML = `<input type="checkbox" title="Select" aria-label="Select ${p.name.replace(/"/g, '')}" ${chosen ? 'checked' : ''}><span class="nm"></span>${whole ? `<span class="tag">${p.cutCount ? 'Rest of pattern' : 'Whole pattern'}</span>` : `<button class="sm cutb" data-a="cut" aria-pressed="${!!p.cut}" title="Mark as cut">✂</button>`}<button class="sm" data-a="lock" aria-pressed="${!!p.locked}" title="Lock">${p.locked ? ico.lock : ico.unlock}</button><button class="sm" data-a="eye" aria-pressed="${!p.hidden}" title="Show or hide">${p.hidden ? ico.eyeOff : ico.eye}</button>`;
     li.querySelector('.nm').textContent = p.name;
-    li.querySelector('input').onclick = ev => { ev.stopPropagation(); commit(); p.cut = ev.target.checked; paintAll(); renderPanel(); save(); };
+    li.querySelector('input').onclick = ev => { ev.stopPropagation(); toggleMulti(p.id); };
+    li.querySelector('[data-a=cut]')?.addEventListener('click', ev => { ev.stopPropagation(); commit(); p.cut = !p.cut; paintAll(); renderPanel(); save(); });
     li.querySelector('[data-a=lock]').onclick = ev => { ev.stopPropagation(); commit(); p.locked = !p.locked; renderPanel(); save(); };
     li.querySelector('[data-a=eye]').onclick = ev => { ev.stopPropagation(); commit(); p.hidden = !p.hidden; if (p.hidden && S.sel === p.id) S.sel = null; paintAll(); renderPanel(); save(); };
-    li.onclick = () => { if (S.onlyOne) { S.oneId = p.id; sync(); } select(S.sel === p.id && !S.onlyOne ? null : p.id); };
+    li.onclick = () => { if (S.onlyOne && !whole) { S.oneId = p.id; sync(); } select(S.sel === p.id && S.multi.size <= 1 && !S.onlyOne ? null : p.id); };
     pl.appendChild(li);
   });
-  $('oSheet').checked = S.showSheet; $('oOne').checked = S.onlyOne; $('oDim').checked = S.dimCut;
+  $('oOne').checked = S.onlyOne; $('oDim').checked = S.dimCut;
   $('oneNav').hidden = !S.onlyOne; $('oneName').textContent = oneCurrent()?.name || 'No pieces';
   renderFiles(); renderProps(); renderMat(); renderDisplay();
 }
@@ -1234,13 +1265,12 @@ $('pDel').onclick = () => {
   if (isPiece(o)) S.pieces = S.pieces.filter(p => p !== o); else S.sheets = S.sheets.filter(s => s !== o);
   S.sel = null; S.selLine = null; sync(); renderPanel(); renderCtx(); save(); toast(`Removed ${o.name}`);
 };
-$('oSheet').onchange = ev => { S.showSheet = ev.target.checked; if (!S.showSheet && !isPiece(cur())) S.sel = null; sync(); renderPanel(); save(); };
 $('oOne').onchange = ev => { S.onlyOne = ev.target.checked; S.oneId = isPiece(cur()) ? cur().id : oneCurrent()?.id; if (S.onlyOne && S.oneId) S.sel = S.oneId; sync(); renderPanel(); save(); };
 $('oDim').onchange = ev => { S.dimCut = ev.target.checked; paintAll(); save(); };
 const stepOne = d => { const l = S.pieces.filter(p => !p.hidden); if (!l.length) return; const i = l.indexOf(oneCurrent()); S.oneId = l[(i + d + l.length) % l.length].id; sync(); select(S.oneId); };
 $('bPrev').onclick = () => stepOne(-1); $('bNext').onclick = () => stepOne(1);
 $('bMark2').onclick = () => setTool('mark');
-$('bHome').onclick = () => { commit(); S.pieces.forEach(p => { const sh = sheetOf(p); if (sh && p.homeL) { [p.x, p.y] = fromObj(sh, ...p.homeL); p.r = sh.r; p.fx = sh.fx; } else if (p.home) Object.assign(p, p.home); p.detached = false; }); S.showSheet = true; sync(); renderPanel(); save(); toast('Pieces are back on the sheet'); };
+$('bHome').onclick = () => { commit(); S.pieces.forEach(p => { const sh = sheetOf(p); if (sh && p.homeL) { [p.x, p.y] = fromObj(sh, ...p.homeL); p.r = sh.r; p.fx = sh.fx; } else if (p.home) Object.assign(p, p.home); }); S.showSheet = true; sync(); renderPanel(); save(); toast('Pieces are back on the sheet'); };
 $('bBring').onclick = () => { setTool('bring'); const [w, h] = calMM(), c = matToWorld([w/2, h/2]); S.view = { z: .35, tx: w/2 - c[0]*.35, ty: h/2 - c[1]*.35 }; applyViewT(); paintAll(); };
 $('sens').onchange = ev => { S.sens = +ev.target.value; save(); };
 
@@ -1353,7 +1383,7 @@ document.addEventListener('keydown', ev => {
     g: () => disp('grid', !S.disp.grid), '=': () => pzOn() && zoomPz(1.25), '+': () => pzOn() && zoomPz(1.25), '-': () => pzOn() && zoomPz(1/1.25), t: () => disp('bias', !S.disp.bias), n: () => { S.snap = !S.snap; renderDisplay(); renderCtx(); toast(`Snap ${S.snap ? 'on' : 'off'}`); }, 0: () => pzOn() ? fitPz() : resetView() };
   if (keys[k.toLowerCase()] && !ev.shiftKey) { keys[k.toLowerCase()](); return; }
   if (S.calib) { const mv = { ArrowLeft: [-1,0], ArrowRight: [1,0], ArrowUp: [0,-1], ArrowDown: [0,1] }[k]; if (mv) { ev.preventDefault(); const s = S.calStep; if (ev.shiftKey) S.calStep = 5; nudgeCorner(...mv); S.calStep = s; } return; }
-  const o = cur(), targets = o ? [o] : all().filter(x => visible(x) && !x.locked);
+  const o = cur(), msel = [...S.multi].map(byId).filter(x => x && !x.locked), targets = msel.length ? msel : o ? [o] : all().filter(x => visible(x) && !x.locked);
   if (S.lock || (o && o.locked)) return;
   const n = ev.shiftKey ? 10 : 1, mv = { ArrowLeft: [-n,0], ArrowRight: [n,0], ArrowUp: [0,-n], ArrowDown: [0,n] }[k];
   if (mv && targets.length) { ev.preventDefault(); commit(); const f = o ? followers(o) : []; targets.forEach(x => { x.x += mv[0]; x.y += mv[1]; paint(x); }); if (o) { carry(o, f); if (isPiece(o)) o.detached = true; } save(); return; }
@@ -1378,6 +1408,10 @@ let saveT = 0, warned = false;
 function save() {
   clearTimeout(saveT);
   saveT = setTimeout(async () => {
+    for (const sh of S.sheets) if (sh._maskDirty && sh._mask) {
+      sh._maskDirty = false; const m = sh._mask;
+      m.toBlob(b => { if (sh._mask === m) { sh.maskBlob = b; save(); } }, 'image/png');
+    }
     for (const p of S.pieces) if (p._blobOf !== p.canvas) {
       p._blobOf = p.canvas; const c = p.canvas;
       c.toBlob(b => { if (p.canvas === c) { p.blob = b; save(); } }, 'image/png');
@@ -1431,9 +1465,10 @@ async function boot() {
     const canv = new Map();
     for (const f of S.files) { try { for (const p of await sheetsFor(f)) canv.set(f.id + ':' + p.page, p); } catch {} }
     S.sheets = (st.sheets || []).map(s => { const pg = canv.get(s.fileId + ':' + s.page); return pg ? { ...s, canvas: pg.canvas, ppm: pg.ppm, wmm: pg.wmm, hmm: pg.hmm } : null; }).filter(Boolean);
+    for (const sh of S.sheets) if (sh.maskBlob) { try { const bm = await createImageBitmap(sh.maskBlob); const m = document.createElement('canvas'); m.width = bm.width; m.height = bm.height; m.getContext('2d').drawImage(bm, 0, 0); sh._mask = m; applyMask(sh); } catch {} }
     S.pieces = [];
     for (const p of st.pieces || []) {
-      try { const bm = await createImageBitmap(p.blob); const c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height; c.getContext('2d').drawImage(bm, 0, 0); const q = { ...p, canvas: c }; q._blobOf = c; S.pieces.push(q); } catch {}
+      try { const bm = await createImageBitmap(p.blob); const c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height; c.getContext('2d').drawImage(bm, 0, 0); const q = { ...p, canvas: c, detached: true }; q._blobOf = c; S.pieces.push(q); } catch {}
     }
     sync(); renderPanel(); toast('Picked up where you left off');
   } else {

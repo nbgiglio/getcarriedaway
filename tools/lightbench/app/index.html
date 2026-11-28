@@ -147,7 +147,7 @@ body.dragging #drop{display:grid}
 <div id="stage">
   <div id="warp">
     <div id="zoom">
-      <svg id="ov"><line id="drawLine" stroke="#ffb84d" stroke-width="6" stroke-dasharray="18 10" visibility="hidden"/></svg>
+      <svg id="ov"><line id="drawLine" stroke="#ffb84d" stroke-width="6" stroke-dasharray="18 10" visibility="hidden"/><polyline id="lasso" fill="#ffb84d22" stroke="#ffb84d" stroke-width="5" stroke-dasharray="14 8" stroke-linejoin="round" visibility="hidden"/></svg>
     </div>
     <svg id="grid"></svg>
   </div>
@@ -160,6 +160,7 @@ body.dragging #drop{display:grid}
   <button class="tb" data-tool="move"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3"/></svg>Move<kbd>V</kbd></button>
   <button class="tb" data-tool="line"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20L20 4"/><circle cx="4" cy="20" r="2"/><circle cx="20" cy="4" r="2"/></svg>Line<kbd>L</kbd></button>
   <button class="tb" data-tool="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4l7 17 2-7 7-2z"/></svg>Mark pieces<kbd>M</kbd></button>
+  <button class="tb" data-tool="scissors"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/></svg>Scissors<kbd>X</kbd></button>
   <span class="sep"></span>
   <button class="tb" id="bLock" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>Lock</button>
   <button class="tb" id="bUndo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/></svg>Undo<kbd>⌘Z</kbd></button>
@@ -268,7 +269,7 @@ body.dragging #drop{display:grid}
     <div class="sec">
       <h2>Shortcuts</h2>
       <div class="keys">
-        <kbd>V L M</kbd><span>Move · Line · Mark pieces</span>
+        <kbd>V L M X</kbd><span>Move · Line · Mark pieces · Scissors</span>
         <kbd>← → ↑ ↓</kbd><span>Nudge 1 mm (Shift 10 mm)</span>
         <kbd>[ ]</kbd><span>Turn 1° (Shift 0.1°)</span>
         <kbd>R</kbd><span>Turn 90°</span>
@@ -316,7 +317,7 @@ const S = {
   tool: 'move', markMode: 'shape', snap: true, lock: false,
   sel: null, selLine: null, grainMenu: false,
   showSheet: true, onlyOne: false, dimCut: true,
-  view: { z: 1, tx: 0, ty: 0 }, pz: { z: 1, tx: 0, ty: 0 }, sens: 200, tab: 'pattern', step: 'prep',
+  cutMode: 'lasso', view: { z: 1, tx: 0, ty: 0 }, pz: { z: 1, tx: 0, ty: 0 }, sens: 200, tab: 'pattern', step: 'prep',
   calib: false, calCorner: 0, calStep: 1, quiet: false, hideCtl: false,
 };
 let setups = [];
@@ -446,7 +447,7 @@ const isPiece = o => !!o && o.kind === 'piece';
 const oneCurrent = () => { const l = S.pieces.filter(p => !p.hidden); return l.find(p => p.id === S.oneId) || l[0]; };
 function visible(o) {
   if (o.hidden) return false;
-  if (!isPiece(o)) return S.showSheet || S.tool === 'mark';
+  if (!isPiece(o)) return S.showSheet || S.tool === 'mark' || S.tool === 'scissors';
   if (S.onlyOne && S.tool !== 'mark') return o === oneCurrent();
   return true;
 }
@@ -904,6 +905,12 @@ stage.addEventListener('pointerdown', ev => {
   if (ptrs.size === 0) {
     if (S.tool === 'mark') { markAt(w); return; }
     if (S.tool === 'bring') { bringToMat(w); return; }
+    if (S.tool === 'scissors') {
+      const o = pickAny(w);
+      if (!o && S.cutMode !== 'split') { toast(S.cutMode === 'lasso' ? 'Start drawing on the pattern or a piece' : 'Start the line on, or just outside, the piece you want to split'); return; }
+      if (o?.locked || S.lock) { toast('That’s locked'); return; }
+      drawing = { o, a: w, b: w, pts: [w], id: ev.pointerId, scissors: true }; stage.setPointerCapture(ev.pointerId); drawTemp(); return;
+    }
     if (S.tool === 'line') {
       let o = cur(); const hit = pickAt(w); if (hit) o = hit;
       if (!o) { toast('Draw on a piece or on the pattern'); return; }
@@ -926,7 +933,7 @@ stage.addEventListener('pointerdown', ev => {
 function setCursor(c) { if (stage.style.cursor !== c) stage.style.cursor = c; }
 function hoverCursor(ev) {
   if (S.calib) return setCursor('default');
-  if (S.tool === 'mark' || S.tool === 'line') return setCursor('crosshair');
+  if (S.tool === 'mark' || S.tool === 'line' || S.tool === 'scissors') return setCursor('crosshair');
   if (S.tool === 'bring') return setCursor('pointer');
   if (S.lock) return setCursor('default');
   const w = toWorld(ev.clientX, ev.clientY);
@@ -935,7 +942,7 @@ function hoverCursor(ev) {
   setCursor(o && o.locked ? 'not-allowed' : 'grab');
 }
 stage.addEventListener('pointermove', ev => {
-  if (drawing && ev.pointerId === drawing.id) { drawing.b = toWorld(ev.clientX, ev.clientY); drawTemp(); return; }
+  if (drawing && ev.pointerId === drawing.id) { drawing.b = toWorld(ev.clientX, ev.clientY); const l = drawing.pts?.at(-1); if (l && Math.hypot(drawing.b[0]-l[0], drawing.b[1]-l[1]) > 1.5/S.pz.z) drawing.pts.push(drawing.b); drawTemp(); return; }
   if (!ptrs.size && ev.pointerType === 'mouse') { hoverCursor(ev); return; }
   if (!ptrs.has(ev.pointerId) || !G) return;
   ptrs.set(ev.pointerId, toMat(ev.clientX, ev.clientY));
@@ -969,13 +976,16 @@ stage.addEventListener('pointermove', ev => {
   renderProps();
 });
 function up(ev) {
-  if (drawing && ev.pointerId === drawing.id) { const d = drawing; drawing = null; drawTemp(); if (ev.type === 'pointerup') addLine(d.o, d.a, d.b); return; }
+  if (drawing && ev.pointerId === drawing.id) { const d = drawing; drawing = null; drawTemp(); if (ev.type === 'pointerup') { if (d.scissors) (S.cutMode === 'lasso' ? lassoCut : splitCut)(d); else addLine(d.o, d.a, d.b); } return; }
   if (!ptrs.delete(ev.pointerId)) return;
   if (ptrs.size) startGesture(G?.mode === 'view' ? 'none' : G?.mode || 'none', true); else { if (G?.moved) save(); G = null; hoverCursor(ev); }
 }
 stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
 function drawTemp() {
-  drawLine.setAttribute('visibility', drawing ? 'visible' : 'hidden'); if (!drawing) return;
+  const lasso = drawing?.scissors && S.cutMode === 'lasso';
+  $('lasso').setAttribute('visibility', lasso ? 'visible' : 'hidden');
+  drawLine.setAttribute('visibility', drawing && !lasso ? 'visible' : 'hidden'); if (!drawing) return;
+  if (lasso) { $('lasso').setAttribute('points', drawing.pts.map(([x, y]) => `${x*U},${y*U}`).join(' ')); return; }
   drawLine.setAttribute('x1', drawing.a[0]*U); drawLine.setAttribute('y1', drawing.a[1]*U);
   drawLine.setAttribute('x2', drawing.b[0]*U); drawLine.setAttribute('y2', drawing.b[1]*U);
 }
@@ -1005,6 +1015,7 @@ function renderCtx() {
   else if (S.tool === 'bring') h = `<span class="msg">The brass outline is your mat. Tap the area you want on it.</span><button class="tb" data-a="done">Cancel</button>`;
   else if (sl && S.grainMenu) h = `<span class="msg">How is this piece cut?</span><button class="tb" data-a="g90">Straight grain 0°</button><button class="tb" data-a="g135">Bias ⟋</button><button class="tb" data-a="g45">Bias ⟍</button><button class="tb" data-a="g0">Cross grain 90°</button><button class="tb" data-a="gx">Cancel</button>`;
   else if (sl) h = `<button class="tb" data-a="grain">Make this the grain</button><button class="tb" data-a="flip">Flip across line</button>${isPiece(sl.o) ? '<button class="tb" data-a="mirror">Mirror on fold</button>' : ''}<button class="tb warn" data-a="del">Delete line</button>`;
+  else if (S.tool === 'scissors') h = `<span class="msg">${S.cutMode === 'lasso' ? 'Draw around an area to cut it out as its own piece' : 'Draw a line right across a piece to split it in two'}</span><div class="seg"><button class="tb" data-a="cLasso" aria-pressed="${S.cutMode === 'lasso'}">Cut out</button><button class="tb" data-a="cSplit" aria-pressed="${S.cutMode === 'split'}">Split</button></div><button class="tb go" data-a="done">Done</button>`;
   else if (S.tool === 'line') h = `<span class="msg">Draw a straight line along a fold, grainline or edge. Snap ${S.snap ? 'on' : 'off'}.</span><button class="tb" data-a="done">Done</button>`;
   else if (S.tool === 'move' && cur()) { const o = cur(); h = `<span class="msg"><b style="color:var(--accent)">${isPiece(o) ? 'Piece' : 'Pattern'} selected:</b> ${o.name.replace(/[<&]/g, '')}. ${o.locked || S.lock ? 'It’s locked.' : 'Drag to move it, two fingers to turn.' + (!isPiece(o) && followers(o).length ? ' Its marked pieces move with it.' : '')}</span><button class="tb" data-a="desel">Deselect</button>`; }
   else if (S.tool === 'move' && all().some(visible)) h = `<span class="msg">${S.showSheet && S.pieces.some(p => attached(p) && sheetShown(p)) ? 'Tap the pattern to select it; marked pieces move with it. To move one piece, untick Show the PDF sheet or pick it on the Pieces tab.' : 'Tap the pattern or a piece to select it. Dragging the empty mat moves everything.'}</span>`;
@@ -1016,12 +1027,85 @@ $('ctx').onclick = ev => {
     calDone: () => toggleCal(false), calFocus: () => setCalFocus(true), mShape: () => { S.markMode = 'shape'; renderCtx(); }, mFill: () => { S.markMode = 'fill'; renderCtx(); },
     find: findPieces, done: () => setTool('move'), grain: () => { S.grainMenu = true; renderCtx(); }, gx: () => { S.grainMenu = false; renderCtx(); },
     g90: () => makeGrain(90), g135: () => makeGrain(135), g45: () => makeGrain(45), g0: () => makeGrain(0),
-    flip: flipAcross, mirror: mirrorOnFold, del: deleteLine, desel: () => select(null),
+    cLasso: () => { S.cutMode = 'lasso'; renderCtx(); }, cSplit: () => { S.cutMode = 'split'; renderCtx(); }, flip: flipAcross, mirror: mirrorOnFold, del: deleteLine, desel: () => select(null),
   })[a]?.();
 };
+/* ===== scissors: cut an area out of the sheet or a piece, or split a piece in two ===== */
+function pickAny([X, Y]) {   // like pickAt, but pieces sitting on the sheet count too
+  for (const o of all().filter(visible).reverse()) {
+    const [lx, ly] = toObj(o, X, Y);
+    if (Math.abs(lx) > o.wmm/2 || Math.abs(ly) > o.hmm/2) continue;
+    if (!isPiece(o)) return o;
+    const d = pixels(o), px = Math.floor((lx + o.wmm/2)*o.ppm), py = Math.floor((ly + o.hmm/2)*o.ppm);
+    if (px >= 0 && py >= 0 && px < d.width && py < d.height && d.data[(py*d.width + px)*4 + 3]) return o;
+  }
+  return null;
+}
+const toPx = (o, [X, Y]) => { const [lx, ly] = toObj(o, X, Y); return [(lx + o.wmm/2)*o.ppm, (ly + o.hmm/2)*o.ppm]; };
+// new piece from the part of o inside the path (in o's pixel space); null if nothing there
+function pieceFromPath(o, path, name) {
+  const W = o.canvas.width, H = o.canvas.height;
+  const xs = path.map(q => q[0]), ys = path.map(q => q[1]);
+  const bx = Math.max(0, Math.floor(Math.min(...xs))), by = Math.max(0, Math.floor(Math.min(...ys)));
+  const bw = Math.min(W, Math.ceil(Math.max(...xs))) - bx, bh = Math.min(H, Math.ceil(Math.max(...ys))) - by;
+  if (bw < 4 || bh < 4) return null;
+  const c = document.createElement('canvas'); c.width = bw; c.height = bh;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.drawImage(o.canvas, bx, by, bw, bh, 0, 0, bw, bh);
+  x.globalCompositeOperation = 'destination-in'; x.beginPath(); path.forEach(([px, py], i) => i ? x.lineTo(px - bx, py - by) : x.moveTo(px - bx, py - by)); x.closePath(); x.fill();
+  const d = x.getImageData(0, 0, bw, bh).data; let n = 0; for (let i = 3; i < d.length; i += 16) if (d[i]) n++;
+  if (n * 4 < o.ppm * o.ppm * 25) return null;   // under ~25 mm²: nothing worth keeping
+  const sh = isPiece(o) ? sheetOf(o) : o;
+  const [X, Y] = fromObj(o, (bx + bw/2)/o.ppm - o.wmm/2, (by + bh/2)/o.ppm - o.hmm/2);
+  const p = { id: uid(), kind: 'piece', name: name || `Piece ${S.pieces.length + 1}`, canvas: c, wmm: bw/o.ppm, hmm: bh/o.ppm, ppm: o.ppm,
+    x: X, y: Y, r: o.r, fx: o.fx, scale: o.scale, cut: false, hidden: false, locked: false, lines: [], src: sh ? sh.id : null,
+    detached: isPiece(o) ? !!o.detached : false };
+  if (sh && !p.detached) { p.homeL = toObj(sh, X, Y); p.home = { x: X, y: Y, r: p.r, fx: p.fx }; }
+  return p;
+}
+function eraseFromPiece(o, path) {   // keep only what's outside the path
+  const c = document.createElement('canvas'); c.width = o.canvas.width; c.height = o.canvas.height;
+  const x = c.getContext('2d'); x.drawImage(o.canvas, 0, 0);
+  x.globalCompositeOperation = 'destination-out'; x.beginPath(); path.forEach(([px, py], i) => i ? x.lineTo(px, py) : x.moveTo(px, py)); x.closePath(); x.fill();
+  return c;
+}
+function lassoCut(d) {
+  const o = d.o, pts = d.pts.concat([d.b]);
+  let area = 0; for (let i = 0; i < pts.length; i++) { const [a, b] = [pts[i], pts[(i + 1) % pts.length]]; area += a[0]*b[1] - b[0]*a[1]; }
+  if (pts.length < 4 || Math.abs(area)/2 < 100) { toast('Draw all the way around the area you want'); return; }
+  const path = pts.map(q => toPx(o, q));
+  const p = pieceFromPath(o, path); if (!p) { toast('Nothing inside that outline'); return; }
+  commit();
+  if (isPiece(o)) { const rest = eraseFromPiece(o, path); o.canvas = rest; o._blobOf = null; }
+  S.pieces.push(p); sync(); select(p.id); renderPanel(); save();
+  toast(isPiece(o) ? `Cut ${p.name} out of ${o.name}` : `Cut out ${p.name}`);
+}
+function splitCut(d) {
+  let o = isPiece(d.o) ? d.o : null;
+  for (let t = 0; !o && t <= 1; t += 1/40) {   // the piece the line crosses
+    const q = [d.a[0] + (d.b[0]-d.a[0])*t, d.a[1] + (d.b[1]-d.a[1])*t], h = pickAny(q);
+    if (isPiece(h)) o = h; else { const hp = S.pieces.filter(visible).reverse().find(pc => { const [lx, ly] = toObj(pc, ...q); if (Math.abs(lx) > pc.wmm/2 || Math.abs(ly) > pc.hmm/2) return false; const dd = pixels(pc), px = Math.floor((lx + pc.wmm/2)*pc.ppm), py = Math.floor((ly + pc.hmm/2)*pc.ppm); return dd.data[(py*dd.width + px)*4 + 3]; }); if (hp) o = hp; }
+  }
+  if (o?.locked) { toast('That’s locked'); return; }
+  if (!isPiece(o)) { toast('Split works on a marked piece. To take part of the sheet, use Cut out.'); return; }
+  const A = toPx(o, d.a), B = toPx(o, d.b), len = Math.hypot(B[0]-A[0], B[1]-A[1]);
+  if (len < 10*o.ppm) { toast('Draw a longer line right across the piece'); return; }
+  // extend the line far past the piece, then take each side as a half-plane
+  const ux = (B[0]-A[0])/len, uy = (B[1]-A[1])/len, R = (o.canvas.width + o.canvas.height) * 2;
+  const P = [A[0] - ux*R, A[1] - uy*R], Q = [A[0] + ux*R, A[1] + uy*R], nx = -uy*R, ny = ux*R;
+  const left = [P, Q, [Q[0]+nx, Q[1]+ny], [P[0]+nx, P[1]+ny]], right = [P, Q, [Q[0]-nx, Q[1]-ny], [P[0]-nx, P[1]-ny]];
+  const a = pieceFromPath(o, left, `${o.name} (1)`), b = pieceFromPath(o, right, `${o.name} (2)`);
+  if (!a || !b) { toast('That line doesn’t cross the piece. Draw it from one side to the other.'); return; }
+  commit();
+  [a, b].forEach(q => { q.cut = o.cut; q.hidden = o.hidden; });
+  const i = S.pieces.indexOf(o); S.pieces.splice(i, 1, a, b);
+  sync(); select(a.id); renderPanel(); save();
+  toast(`Split ${o.name} into two pieces`);
+}
 function setTool(t) {
   S.tool = t; S.selLine = null; S.grainMenu = false;
   if (t === 'mark') toast('Tap inside each piece. Shape takes the whole outline; Fill stops at the nearest line.');
+  if (t === 'scissors') toast('Cut out: draw around an area. Split: draw a line across a piece.');
   sync(); renderTools(); renderCtx(); renderPanel();
 }
 function renderTools() { document.querySelectorAll('#rail [data-tool]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === S.tool)); $('bLock').setAttribute('aria-pressed', S.lock); }
@@ -1265,7 +1349,7 @@ document.addEventListener('keydown', ev => {
   if (mod && k.toLowerCase() === 'z') { ev.preventDefault(); ev.shiftKey ? redoFn() : undo(); return; }
   if (mod) return;
   if (k === 'Escape') { if (S.quiet) setQuiet(false); else if (S.step === 'cut') setStep('prep'); else if (document.body.classList.contains('calfocus')) setCalFocus(false); else if (S.calib) toggleCal(false); else if (S.tool !== 'move') setTool('move'); else select(null); return; }
-  const keys = { q: () => setQuiet(!S.quiet), h: () => setHide(!S.hideCtl), f: fullscreen, v: () => setTool('move'), l: () => setTool('line'), m: () => setTool('mark'),
+  const keys = { q: () => setQuiet(!S.quiet), h: () => setHide(!S.hideCtl), f: fullscreen, v: () => setTool('move'), l: () => setTool('line'), m: () => setTool('mark'), x: () => setTool('scissors'),
     g: () => disp('grid', !S.disp.grid), '=': () => pzOn() && zoomPz(1.25), '+': () => pzOn() && zoomPz(1.25), '-': () => pzOn() && zoomPz(1/1.25), t: () => disp('bias', !S.disp.bias), n: () => { S.snap = !S.snap; renderDisplay(); renderCtx(); toast(`Snap ${S.snap ? 'on' : 'off'}`); }, 0: () => pzOn() ? fitPz() : resetView() };
   if (keys[k.toLowerCase()] && !ev.shiftKey) { keys[k.toLowerCase()](); return; }
   if (S.calib) { const mv = { ArrowLeft: [-1,0], ArrowRight: [1,0], ArrowUp: [0,-1], ArrowDown: [0,1] }[k]; if (mv) { ev.preventDefault(); const s = S.calStep; if (ev.shiftKey) S.calStep = 5; nudgeCorner(...mv); S.calStep = s; } return; }

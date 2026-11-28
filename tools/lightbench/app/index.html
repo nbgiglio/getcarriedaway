@@ -867,9 +867,23 @@ stage.addEventListener('pointerdown', ev => {
   if (S.lock && mode !== 'view') mode = 'none';
   if (mode === 'obj' && o.locked) mode = 'none';
   startGesture(mode, ptrs.size > 1 ? G?.moved : false);
+  setCursor(mode === 'none' ? 'not-allowed' : 'grabbing');
 });
+// cursor feedback: open hand over anything that can be dragged, closed hand while dragging
+function setCursor(c) { if (stage.style.cursor !== c) stage.style.cursor = c; }
+function hoverCursor(ev) {
+  if (S.calib) return setCursor('default');
+  if (S.tool === 'mark' || S.tool === 'line') return setCursor('crosshair');
+  if (S.tool === 'bring') return setCursor('pointer');
+  if (S.lock) return setCursor('default');
+  const w = toWorld(ev.clientX, ev.clientY);
+  if (pickLine(w)) return setCursor('pointer');
+  const o = pickAt(w);
+  setCursor(o && o.locked ? 'not-allowed' : 'grab');
+}
 stage.addEventListener('pointermove', ev => {
   if (drawing && ev.pointerId === drawing.id) { drawing.b = toWorld(ev.clientX, ev.clientY); drawTemp(); return; }
+  if (!ptrs.size && ev.pointerType === 'mouse') { hoverCursor(ev); return; }
   if (!ptrs.has(ev.pointerId) || !G) return;
   ptrs.set(ev.pointerId, toMat(ev.clientX, ev.clientY));
   const ids = [...G.pts.keys()].filter(k => ptrs.has(k)); if (!ids.length || G.mode === 'none') return;
@@ -902,7 +916,7 @@ stage.addEventListener('pointermove', ev => {
 function up(ev) {
   if (drawing && ev.pointerId === drawing.id) { const d = drawing; drawing = null; drawTemp(); if (ev.type === 'pointerup') addLine(d.o, d.a, d.b); return; }
   if (!ptrs.delete(ev.pointerId)) return;
-  if (ptrs.size) startGesture(G?.mode === 'view' ? 'none' : G?.mode || 'none', true); else { if (G?.moved) save(); G = null; }
+  if (ptrs.size) startGesture(G?.mode === 'view' ? 'none' : G?.mode || 'none', true); else { if (G?.moved) save(); G = null; hoverCursor(ev); }
 }
 stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
 function drawTemp() {

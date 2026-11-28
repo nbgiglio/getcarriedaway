@@ -459,11 +459,20 @@ function paint(o) {
 const paintAll = () => all().forEach(paint);
 function select(id, line = null) { S.sel = id; S.selLine = line; S.grainMenu = false; paintAll(); renderPanel(); renderCtx(); }
 
+const sheetOf = p => S.sheets.find(s => s.id === p.src);
+const attached = p => isPiece(p) && !p.detached && !!sheetOf(p);
+const sheetShown = p => { const sh = sheetOf(p); return sh && visible(sh); };
+function followers(o) {
+  if (!o || isPiece(o)) return [];
+  return S.pieces.filter(p => p.src === o.id && !p.detached).map(p => { const [lx, ly] = toObj(o, p.x, p.y); return { p, lx, ly, dr: p.r - o.r }; });
+}
+function carry(o, f) { for (const { p, lx, ly, dr } of f) { [p.x, p.y] = fromObj(o, lx, ly); p.r = o.r + dr; paint(p); } }
 function pickAt([X, Y]) {
   for (const o of all().filter(visible).reverse()) {
     const [lx, ly] = toObj(o, X, Y);
     if (Math.abs(lx) > o.wmm/2 || Math.abs(ly) > o.hmm/2) continue;
     if (!isPiece(o)) return o;
+    if (attached(o) && sheetShown(o)) continue;
     const d = pixels(o), px = Math.floor((lx + o.wmm/2)*o.ppm), py = Math.floor((ly + o.hmm/2)*o.ppm);
     if (px >= 0 && py >= 0 && px < d.width && py < d.height && d.data[(py*d.width + px)*4 + 3]) return o;
   }
@@ -583,7 +592,7 @@ async function openFile(blob, name, silent) {
       canvas: p.canvas, wmm: p.wmm, hmm: p.hmm, ppm: p.ppm, x: ox + x + p.wmm/2, y: oy + p.hmm/2, r: 0, fx: 1, scale: 1, hidden: false, locked: false, lines: [] });
     x += p.wmm + 20;
   });
-  S.showSheet = true; S.tab = 'pattern'; S.sel = null; sync(); renderPanel(); save();
+  S.showSheet = true; S.tab = 'pattern'; S.sel = null; S.tool = 'move'; renderTools(); sync(); renderPanel(); renderCtx(); save();
   if (silent) { $('toast').classList.remove('show'); return; }
   const [mw, mh] = calMM(), big = pages.some(p => p.wmm > mw + 1 || p.hmm > mh + 1);
   const sz = pages.length === 1 ? ` (${Math.round(pages[0].wmm / 10)} × ${Math.round(pages[0].hmm / 10)} cm)` : '';
@@ -669,6 +678,7 @@ function pieceFromMask(sh, m, r, D, holes, name) {
   const p = { id: uid(), kind: 'piece', name: name || `Piece ${S.pieces.length + 1}`, canvas: c, wmm: bw/sh.ppm, hmm: bh/sh.ppm, ppm: sh.ppm,
     x: X, y: Y, r: sh.r, fx: sh.fx, scale: sh.scale, cut: false, hidden: false, locked: false, lines: [], src: sh.id };
   p.home = { x: p.x, y: p.y, r: p.r, fx: p.fx };
+  p.homeL = [(bx + bw/2)/sh.ppm - sh.wmm/2, (by + bh/2)/sh.ppm - sh.hmm/2];
   return p;
 }
 function dilate(m, w, h, r) {
@@ -730,7 +740,8 @@ async function findPieces() {
   commit();
   for (const { sh, m, r } of found) { const p = pieceFromMask(sh, m, r, 1, true); p.seedOf = r.seed; S.pieces.push(p); }
   sync(); renderPanel(); save();
-  toast(`Found ${found.length} piece${found.length > 1 ? 's' : ''}. Unmark anything that isn't a piece.`);
+  setTool('move');
+  toast(`Found ${found.length} piece${found.length > 1 ? 's' : ''}. Back in Move. Unmark anything that isn't a piece on the Pieces tab.`, 5000);
 }
 
 /* ===== lines: snap, grain, flip, mirror on fold ===== */
@@ -843,7 +854,8 @@ function deleteLine() {
 const ptrs = new Map(); let G = null, drawing = null;
 function startGesture(mode, moved) {
   const objs = mode === 'obj' ? [cur()] : mode === 'all' ? all().filter(o => visible(o) && !o.locked) : [];
-  G = { mode, moved, pts: new Map([...ptrs].map(([k, v]) => [k, v.slice()])), objs: objs.filter(Boolean).map(o => ({ o, x: o.x, y: o.y, r: o.r })), view: { ...S.view } };
+  G = { mode, moved, pts: new Map([...ptrs].map(([k, v]) => [k, v.slice()])), objs: objs.filter(Boolean).map(o => ({ o, x: o.x, y: o.y, r: o.r })), view: { ...S.view },
+        follow: mode === 'obj' ? followers(cur()) : [] };
 }
 stage.addEventListener('pointerdown', ev => {
   if (S.calib) return;
@@ -904,12 +916,14 @@ stage.addEventListener('pointermove', ev => {
   if (ids.length === 1 || G.mode === 'all') {
     const dx = W1[0][0] - W0[0][0], dy = W1[0][1] - W0[0][1];
     G.objs.forEach(s => { s.o.x = s.x + dx; s.o.y = s.y + dy; paint(s.o); });
+    if (G.mode === 'obj') { carry(G.objs[0].o, G.follow); if (isPiece(G.objs[0].o)) G.objs[0].o.detached = true; }
   } else {
     const [p0, q0] = W0, [p1, q1] = W1, s0 = G.objs[0];
     const m0 = [(p0[0]+q0[0])/2, (p0[1]+q0[1])/2], m1 = [(p1[0]+q1[0])/2, (p1[1]+q1[1])/2];
     const a = Math.atan2(q1[1]-p1[1], q1[0]-p1[0]) - Math.atan2(q0[1]-p0[1], q0[0]-p0[0]);
     const ox = s0.x - m0[0], oy = s0.y - m0[1], c = Math.cos(a), s = Math.sin(a);
     s0.o.x = m1[0] + ox*c - oy*s; s0.o.y = m1[1] + ox*s + oy*c; s0.o.r = s0.r + a*180/Math.PI; paint(s0.o);
+    carry(s0.o, G.follow); if (isPiece(s0.o)) s0.o.detached = true;
   }
   renderProps();
 });
@@ -949,6 +963,8 @@ function renderCtx() {
   else if (sl && S.grainMenu) h = `<span class="msg">How is this piece cut?</span><button class="tb" data-a="g90">Straight grain 0°</button><button class="tb" data-a="g135">Bias ⟋</button><button class="tb" data-a="g45">Bias ⟍</button><button class="tb" data-a="g0">Cross grain 90°</button><button class="tb" data-a="gx">Cancel</button>`;
   else if (sl) h = `<button class="tb" data-a="grain">Make this the grain</button><button class="tb" data-a="flip">Flip across line</button>${isPiece(sl.o) ? '<button class="tb" data-a="mirror">Mirror on fold</button>' : ''}<button class="tb warn" data-a="del">Delete line</button>`;
   else if (S.tool === 'line') h = `<span class="msg">Draw a straight line along a fold, grainline or edge. Snap ${S.snap ? 'on' : 'off'}.</span><button class="tb" data-a="done">Done</button>`;
+  else if (S.tool === 'move' && cur()) { const o = cur(); h = `<span class="msg"><b style="color:var(--accent)">${isPiece(o) ? 'Piece' : 'Pattern'} selected:</b> ${o.name.replace(/[<&]/g, '')}. ${o.locked || S.lock ? 'It’s locked.' : 'Drag to move it, two fingers to turn.' + (!isPiece(o) && followers(o).length ? ' Its marked pieces move with it.' : '')}</span><button class="tb" data-a="desel">Deselect</button>`; }
+  else if (S.tool === 'move' && all().some(visible)) h = `<span class="msg">${S.showSheet && S.pieces.some(p => attached(p) && sheetShown(p)) ? 'Tap the pattern to select it; marked pieces move with it. To move one piece, untick Show the PDF sheet or pick it on the Pieces tab.' : 'Tap the pattern or a piece to select it. Dragging the empty mat moves everything.'}</span>`;
   c.innerHTML = h; c.hidden = !h;
 }
 $('ctx').onclick = ev => {
@@ -957,7 +973,7 @@ $('ctx').onclick = ev => {
     calDone: () => toggleCal(false), calFocus: () => setCalFocus(true), mShape: () => { S.markMode = 'shape'; renderCtx(); }, mFill: () => { S.markMode = 'fill'; renderCtx(); },
     find: findPieces, done: () => setTool('move'), grain: () => { S.grainMenu = true; renderCtx(); }, gx: () => { S.grainMenu = false; renderCtx(); },
     g90: () => makeGrain(90), g135: () => makeGrain(135), g45: () => makeGrain(45), g0: () => makeGrain(0),
-    flip: flipAcross, mirror: mirrorOnFold, del: deleteLine,
+    flip: flipAcross, mirror: mirrorOnFold, del: deleteLine, desel: () => select(null),
   })[a]?.();
 };
 function setTool(t) {
@@ -1071,7 +1087,7 @@ function renderDisplay() {
   $('sens').value = S.sens;
 }
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; renderPanel(); });
-const edit = fn => () => { const o = cur(); if (!o) return; commit(); fn(o); paint(o); renderProps(); save(); };
+const edit = fn => () => { const o = cur(); if (!o) return; commit(); const f = followers(o); fn(o); paint(o); if (o.fx === f[0]?.p.fx || !f.length) carry(o, f); if (isPiece(o)) o.detached = true; renderProps(); save(); };
 $('pName').oninput = ev => { const o = cur(); if (o) { o.name = ev.target.value; save(); } };
 $('pName').onchange = () => renderPanel();
 $('pRot').onchange = ev => edit(o => o.r = +ev.target.value || 0)();
@@ -1091,7 +1107,7 @@ $('oDim').onchange = ev => { S.dimCut = ev.target.checked; paintAll(); save(); }
 const stepOne = d => { const l = S.pieces.filter(p => !p.hidden); if (!l.length) return; const i = l.indexOf(oneCurrent()); S.oneId = l[(i + d + l.length) % l.length].id; sync(); select(S.oneId); };
 $('bPrev').onclick = () => stepOne(-1); $('bNext').onclick = () => stepOne(1);
 $('bMark2').onclick = () => setTool('mark');
-$('bHome').onclick = () => { commit(); S.pieces.forEach(p => p.home && Object.assign(p, p.home)); S.showSheet = true; sync(); renderPanel(); save(); toast('Pieces are back on the sheet'); };
+$('bHome').onclick = () => { commit(); S.pieces.forEach(p => { const sh = sheetOf(p); if (sh && p.homeL) { [p.x, p.y] = fromObj(sh, ...p.homeL); p.r = sh.r; p.fx = sh.fx; } else if (p.home) Object.assign(p, p.home); p.detached = false; }); S.showSheet = true; sync(); renderPanel(); save(); toast('Pieces are back on the sheet'); };
 $('bBring').onclick = () => { setTool('bring'); const [w, h] = calMM(), c = matToWorld([w/2, h/2]); S.view = { z: .35, tx: w/2 - c[0]*.35, ty: h/2 - c[1]*.35 }; applyViewT(); paintAll(); };
 $('sens').onchange = ev => { S.sens = +ev.target.value; save(); };
 
@@ -1183,7 +1199,7 @@ document.addEventListener('keydown', ev => {
   const o = cur(), targets = o ? [o] : all().filter(x => visible(x) && !x.locked);
   if (S.lock || (o && o.locked)) return;
   const n = ev.shiftKey ? 10 : 1, mv = { ArrowLeft: [-n,0], ArrowRight: [n,0], ArrowUp: [0,-n], ArrowDown: [0,n] }[k];
-  if (mv && targets.length) { ev.preventDefault(); commit(); targets.forEach(x => { x.x += mv[0]; x.y += mv[1]; paint(x); }); save(); return; }
+  if (mv && targets.length) { ev.preventDefault(); commit(); const f = o ? followers(o) : []; targets.forEach(x => { x.x += mv[0]; x.y += mv[1]; paint(x); }); if (o) { carry(o, f); if (isPiece(o)) o.detached = true; } save(); return; }
   if ('[]{}'.includes(k) && k && o) { commit(); o.r += (k === '[' || k === '{' ? -1 : 1) * (ev.shiftKey ? .1 : 1); paint(o); renderProps(); save(); return; }
   if (k.toLowerCase() === 'r' && o) { commit(); o.r += 90; paint(o); renderProps(); save(); return; }
   if ((k === 'Delete' || k === 'Backspace') && S.selLine) deleteLine();

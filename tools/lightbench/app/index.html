@@ -100,12 +100,15 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 body.hidectl #chip{display:block}
 body.hidectl #rail,body.hidectl #drawer,body.hidectl #ctx,body.hidectl .handle{display:none!important}
 body.hidectl .obj.sel{outline:none}
-#calbar{position:fixed;z-index:10001;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 16px);display:none;align-items:center;gap:6px;padding:6px;border-radius:12px;background:#0d0f12e6;border:1px solid #2a2f37}
+#calbar{position:fixed;z-index:10001;left:50%;top:50%;transform:translate(-50%,-50%);display:none;flex-direction:column;align-items:center;gap:10px;padding:12px;border-radius:14px;background:#0d0f12e6;border:1px solid #2a2f37;max-width:calc(100vw - 140px)}
+#calbar .msg{font-size:14px;color:#c9cbd0;text-align:center;max-width:460px;line-height:1.4}
+#calbar .row{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px}
 #calbar .tb{height:44px;min-width:44px;justify-content:center;padding:0 10px;background:#1b1f25}
+#calbar .tb.go{background:var(--accent);color:var(--accent-ink)}
 #calbar .tb[aria-pressed="true"]{border-color:#ff5a4d;color:#ff5a4d}
 #calbar .sep{width:1px;height:28px;background:#2a2f37}
 body.calfocus #calbar{display:flex}
-body.calfocus #toast{bottom:calc(env(safe-area-inset-bottom,0px) + 84px)}
+body.calfocus #stage{pointer-events:none}body.calfocus .handle{pointer-events:auto}
 body.calfocus #rail,body.calfocus #drawer,body.calfocus #ctx,body.calfocus #zoomChip,body.calfocus #banner{display:none!important}
 #zoomChip{position:fixed;z-index:10001;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 12px);padding:8px 14px;border-radius:999px;border:1px solid #ff5a4d;background:#200c0a;color:#ff8a80;font:500 12px var(--mono);cursor:pointer}
 #banner{position:fixed;z-index:20003;left:50%;top:calc(env(safe-area-inset-top,0px) + 70px);transform:translateX(-50%);max-width:min(440px,calc(100vw - 32px));flex-direction:column;align-items:stretch;padding:14px;gap:8px}
@@ -265,11 +268,12 @@ body.dragging #drop{display:grid}
 
 <button id="chip">CONTROLS · H</button>
 <div id="calbar" role="toolbar" aria-label="Corner adjustment">
-  <button class="tb" data-cc="0">A</button><button class="tb" data-cc="1">B</button><button class="tb" data-cc="2">C</button><button class="tb" data-cc="3">D</button>
+  <p class="msg" style="margin:0">Drag each red corner onto the matching corner of your mat. To fine-tune, pick a corner and use the arrows.</p>
+  <div class="row"><button class="tb" data-cc="0">A</button><button class="tb" data-cc="1">B</button><button class="tb" data-cc="2">C</button><button class="tb" data-cc="3">D</button>
   <span class="sep"></span>
   <button class="tb" data-cn="-1,0" aria-label="Nudge left">←</button><button class="tb" data-cn="0,-1" aria-label="Nudge up">↑</button><button class="tb" data-cn="0,1" aria-label="Nudge down">↓</button><button class="tb" data-cn="1,0" aria-label="Nudge right">→</button>
   <span class="sep"></span>
-  <button class="tb" id="calShow">Show menus</button><button class="tb go" id="calDoneBtn">Done</button>
+  <button class="tb" id="calShow">Show menus</button><button class="tb go" id="calDoneBtn">Done</button></div>
 </div>
 <button id="zoomChip" hidden></button>
 <div id="banner" class="bar" hidden><p><b>Check your calibration.</b> The screen changed size, so the grid may no longer match your mat and the pattern may not be true size.</p><div class="btns"><button class="tb go" id="bReCal">Recalibrate corners</button><button class="tb" id="bIgnore">Ignore</button></div></div>
@@ -1074,7 +1078,7 @@ const calInput = () => { S.cal.w = Math.max(1, +$('cW').value || 1); S.cal.h = M
 $('cW').onchange = calInput; $('cH').onchange = calInput;
 const toggleCal = on => { S.calib = on ?? !S.calib; if (S.calib) { S.tab = 'mat'; $('drawer').hidden = false; } else setCalFocus(false); computeH(); renderPanel(); renderCtx(); };
 const renderCalbar = () => document.querySelectorAll('#calbar [data-cc]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.cc === S.calCorner));
-function setCalFocus(on) { document.body.classList.toggle('calfocus', on); if (on) { renderCalbar(); toast('Menus hidden. Drag the corners, or pick one and nudge it. Show menus brings them back.'); } }
+function setCalFocus(on) { document.body.classList.toggle('calfocus', on); if (on) { renderCalbar(); $('toast').classList.remove('show'); } }
 document.querySelectorAll('#calbar [data-cc]').forEach(b => b.onclick = () => { S.calCorner = +b.dataset.cc; placeHandles(); renderMat(); renderCalbar(); });
 document.querySelectorAll('#calbar [data-cn]').forEach(b => b.onclick = () => { const [x, y] = b.dataset.cn.split(',').map(Number); nudgeCorner(x, y); });
 $('calShow').onclick = () => setCalFocus(false);

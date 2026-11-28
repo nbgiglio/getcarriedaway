@@ -100,6 +100,17 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 body.hidectl #chip{display:block}
 body.hidectl #rail,body.hidectl #drawer,body.hidectl #ctx,body.hidectl .handle{display:none!important}
 body.hidectl .obj.sel{outline:none}
+#handles{position:fixed;inset:0;z-index:10003;pointer-events:none}#handles .handle{pointer-events:auto;box-shadow:0 0 0 2px #000a}
+#steps{display:flex;gap:4px;width:100%}
+#steps button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 6px;border-radius:8px;border:1px solid transparent;background:var(--chip);cursor:pointer;font:600 13px var(--sans);color:var(--dim)}
+#steps button b{font:700 11px var(--mono);letter-spacing:.08em}
+#steps button[aria-current="step"]{border-color:var(--accent);color:var(--accent)}
+#steps button.cut{background:var(--accent);color:var(--accent-ink)}
+#cutdock{position:fixed;z-index:10001;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 10px);display:none;gap:6px;padding:6px;border-radius:12px;background:#0b0c0ed9;border:1px solid #1d2127;opacity:.8}
+#cutdock .tb{height:44px;min-width:44px;justify-content:center;background:#14171b;color:#9aa1ab}
+body.cutting #cutdock{display:flex}
+body.cutting #rail,body.cutting #drawer,body.cutting #ctx,body.cutting .handle,body.cutting #zoomChip{display:none!important}
+body.cutting .obj.sel{outline:none}
 #calbar{position:fixed;z-index:10001;left:50%;top:50%;transform:translate(-50%,-50%);display:none;flex-direction:column;align-items:center;gap:10px;padding:12px;border-radius:14px;background:#0d0f12e6;border:1px solid #2a2f37;max-width:calc(100vw - 140px)}
 #calbar .msg{font-size:14px;color:#c9cbd0;text-align:center;max-width:460px;line-height:1.4}
 #calbar .row{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px}
@@ -108,7 +119,7 @@ body.hidectl .obj.sel{outline:none}
 #calbar .tb[aria-pressed="true"]{border-color:#ff5a4d;color:#ff5a4d}
 #calbar .sep{width:1px;height:28px;background:#2a2f37}
 body.calfocus #calbar{display:flex}
-body.calfocus #stage{pointer-events:none}body.calfocus .handle{pointer-events:auto}
+body.calfocus #stage{pointer-events:none}
 body.calfocus #rail,body.calfocus #drawer,body.calfocus #ctx,body.calfocus #zoomChip,body.calfocus #banner{display:none!important}
 #zoomChip{position:fixed;z-index:10001;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 12px);padding:8px 14px;border-radius:999px;border:1px solid #ff5a4d;background:#200c0a;color:#ff8a80;font:500 12px var(--mono);cursor:pointer}
 #banner{position:fixed;z-index:20003;left:50%;top:calc(env(safe-area-inset-top,0px) + 70px);transform:translateX(-50%);max-width:min(440px,calc(100vw - 32px));flex-direction:column;align-items:stretch;padding:14px;gap:8px}
@@ -140,6 +151,8 @@ body.dragging #drop{display:grid}
 </div>
 
 <nav id="rail" class="bar" aria-label="Toolbox">
+  <div id="steps" role="group" aria-label="Workflow"><button data-step="mat"><b>1</b>Mat</button><button data-step="prep"><b>2</b>Pattern</button><button data-step="cut" class="cut"><b>3</b>Cut</button></div>
+  <span class="sep"></span>
   <button class="tb" data-tool="move"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3"/></svg>Move<kbd>V</kbd></button>
   <button class="tb" data-tool="line"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20L20 4"/><circle cx="4" cy="20" r="2"/><circle cx="20" cy="4" r="2"/></svg>Line<kbd>L</kbd></button>
   <button class="tb" data-tool="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4l7 17 2-7 7-2z"/></svg>Mark pieces<kbd>M</kbd></button>
@@ -267,6 +280,10 @@ body.dragging #drop{display:grid}
 </aside>
 
 <button id="chip">CONTROLS · H</button>
+<div id="handles"></div>
+<div id="cutdock" role="toolbar" aria-label="Cutting">
+  <button class="tb" id="cutBack">← Pattern</button><button class="tb" id="cutQuiet">Quiet</button><button class="tb" id="cutPrev" aria-label="Previous piece">◀</button><button class="tb" id="cutNext" aria-label="Next piece">▶</button><button class="tb" id="cutTick">✓ Cut</button>
+</div>
 <div id="calbar" role="toolbar" aria-label="Corner adjustment">
   <p class="msg" style="margin:0">Drag each red corner onto the matching corner of your mat. To fine-tune, pick a corner and use the arrows.</p>
   <div class="row"><button class="tb" data-cc="0">A</button><button class="tb" data-cc="1">B</button><button class="tb" data-cc="2">C</button><button class="tb" data-cc="3">D</button>
@@ -295,7 +312,7 @@ const S = {
   tool: 'move', markMode: 'shape', snap: true, lock: false,
   sel: null, selLine: null, grainMenu: false,
   showSheet: true, onlyOne: false, dimCut: true,
-  view: { z: 1, tx: 0, ty: 0 }, sens: 200, tab: 'pattern',
+  view: { z: 1, tx: 0, ty: 0 }, sens: 200, tab: 'pattern', step: 'prep',
   calib: false, calCorner: 0, calStep: 1, quiet: false, hideCtl: false,
 };
 let setups = [];
@@ -310,11 +327,22 @@ function defaultCorners() {
   const k = Math.min(sw*.84/w, sh*.84/h), x0 = (sw - w*k)/2/sw, y0 = (sh - h*k)/2/sh, x1 = 1-x0, y1 = 1-y0;
   return [[x0,y0],[x1,y0],[x1,y1],[x0,y1]];
 }
+// Pattern step: the mat as a plain rectangle (no keystone), fitted between the toolbox and the panel
+function flatCorners() {
+  const [w, h] = calMM(), [sw, sh] = screenSize();
+  const rail = $('rail').getBoundingClientRect(), dr = $('drawer'), narrow = sw <= 900;
+  let x0 = 16, x1 = sw - 16, y0 = 72, y1 = sh - 16;
+  if (!narrow) { if (rail.width) x0 = rail.right + 16; if (!dr.hidden) x1 = dr.getBoundingClientRect().left - 16; }
+  else { if (rail.height) y0 = rail.bottom + 12; if (!dr.hidden) y1 = dr.getBoundingClientRect().top - 12; }
+  const k = Math.min((x1 - x0)/w, (y1 - y0)/h), ox = x0 + ((x1 - x0) - w*k)/2, oy = y0 + ((y1 - y0) - h*k)/2;
+  return [[ox, oy], [ox + w*k, oy], [ox + w*k, oy + h*k], [ox, oy + h*k]].map(([x, y]) => [x/sw, y/sh]);
+}
 function computeH() {
   if (!S.cal.corners) { S.cal.corners = defaultCorners(); S.cal.screen = screenSize(); }
   const [wmm, hmm] = calMM(); CW = wmm*U; CH = hmm*U;
   const [sw, sh] = screenSize();
-  const [[x0,y0],[x1,y1],[x2,y2],[x3,y3]] = S.cal.corners.map(([u,v]) => [u*sw, v*sh]);
+  const corners = S.step === 'prep' && !S.calib ? flatCorners() : S.cal.corners;
+  const [[x0,y0],[x1,y1],[x2,y2],[x3,y3]] = corners.map(([u,v]) => [u*sw, v*sh]);
   const dx1 = x1-x2, dx2 = x3-x2, dx3 = x0-x1+x2-x3, dy1 = y1-y2, dy2 = y3-y2, dy3 = y0-y1+y2-y3;
   let a,b,c,d,e,f,g,h;
   if (Math.abs(dx3) < 1e-9 && Math.abs(dy3) < 1e-9) { a=x1-x0; b=x2-x1; c=x0; d=y1-y0; e=y2-y1; f=y0; g=0; h=0; }
@@ -368,7 +396,7 @@ function buildGrid() {
 }
 const handles = ['A','B','C','D'].map((lbl, i) => {
   const el = document.createElement('div');
-  el.className = 'handle'; el.textContent = lbl; el.hidden = true; stage.appendChild(el);
+  el.className = 'handle'; el.textContent = lbl; el.hidden = true; $('handles').appendChild(el);
   el.addEventListener('pointerdown', ev => { ev.stopPropagation(); el.setPointerCapture(ev.pointerId); el._drag = true; S.calCorner = i; placeHandles(); renderMat(); renderCalbar(); });
   el.addEventListener('pointermove', ev => {
     if (!el._drag) return;
@@ -1119,7 +1147,18 @@ document.querySelectorAll('#cUnit [data-u]').forEach(b => b.onclick = () => {
 });
 const calInput = () => { S.cal.w = Math.max(1, +$('cW').value || 1); S.cal.h = Math.max(1, +$('cH').value || 1); computeH(); save(); };
 $('cW').onchange = calInput; $('cH').onchange = calInput;
-const toggleCal = on => { S.calib = on ?? !S.calib; if (S.calib) { S.tab = 'mat'; $('drawer').hidden = false; } else setCalFocus(false); computeH(); renderPanel(); renderCtx(); };
+function setStep(st) {
+  if (st === 'mat') { S.tool = 'move'; document.body.classList.remove('cutting'); toggleCal(true); renderTools(); return; }
+  S.step = st;
+  if (S.calib) { S.calib = false; setCalFocus(false); }
+  if (st === 'prep' && !['pattern', 'pieces', 'display'].includes(S.tab)) S.tab = 'pattern';
+  document.body.classList.toggle('cutting', st === 'cut');
+  if (st === 'cut') { ['cutPrev', 'cutNext', 'cutTick'].forEach(id => $(id).hidden = !S.pieces.length); S.sel = null; S.selLine = null; resetView(); setQuiet(false); toast('Cutting at true size. Drag pieces onto your fabric. ← Pattern goes back.', 4000); }
+  renderTools(); renderSteps(); renderPanel(); renderCtx(); computeH(); paintAll(); save();
+}
+function renderSteps() { document.querySelectorAll('#steps [data-step]').forEach(b => { if (b.dataset.step === S.step) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); }); }
+document.querySelectorAll('#steps [data-step]').forEach(b => b.onclick = () => setStep(b.dataset.step));
+const toggleCal = on => { S.calib = on ?? !S.calib; if (S.calib) { S.tab = 'mat'; $('drawer').hidden = false; S.step = 'mat'; document.body.classList.remove('cutting'); renderSteps(); } else { setCalFocus(false); if (!S.cal.screen) S.cal.screen = screenSize(); if (S.step === 'mat') { S.step = 'prep'; if (S.tab === 'mat') S.tab = 'pattern'; renderSteps(); } } computeH(); renderPanel(); renderCtx(); };
 const renderCalbar = () => document.querySelectorAll('#calbar [data-cc]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.cc === S.calCorner));
 function setCalFocus(on) { document.body.classList.toggle('calfocus', on); if (on) { renderCalbar(); $('toast').classList.remove('show'); } }
 document.querySelectorAll('#calbar [data-cc]').forEach(b => b.onclick = () => { S.calCorner = +b.dataset.cc; placeHandles(); renderMat(); renderCalbar(); });
@@ -1161,10 +1200,15 @@ $('bNew').onclick = () => {
   clearTimeout(newArmed); newArmed = 0; $('bNew').textContent = 'New project';
   commit(); S.files = []; S.sheets = []; S.pieces = []; S.sel = null; S.selLine = null; S.showSheet = true; sync(); renderPanel(); renderCtx(); save(); toast('Project cleared. Undo brings it back; calibration is kept.');
 };
-$('bPanel').onclick = () => { $('drawer').hidden = !$('drawer').hidden; $('bPanel').setAttribute('aria-pressed', !$('drawer').hidden); };
+$('bPanel').onclick = () => { $('drawer').hidden = !$('drawer').hidden; $('bPanel').setAttribute('aria-pressed', !$('drawer').hidden); computeH(); };
 const setQuiet = on => { S.quiet = on; document.body.classList.toggle('quiet', on); };
 const setHide = on => { S.hideCtl = on; document.body.classList.toggle('hidectl', on); if (on) toast('Press H, or tap CONTROLS in the top-left corner, to bring everything back'); };
 $('bQuiet').onclick = () => setQuiet(true);
+$('cutBack').onclick = () => setStep('prep');
+$('cutQuiet').onclick = () => setQuiet(true);
+const cutStep = d => { const l = S.pieces.filter(p => !p.hidden && !p.cut); if (!l.length) { toast('No pieces left to cut'); return; } S.onlyOne = true; const i = l.indexOf(oneCurrent()); S.oneId = l[(i + d + l.length) % l.length].id; sync(); select(S.oneId); toast(cur().name); };
+$('cutPrev').onclick = () => cutStep(-1); $('cutNext').onclick = () => cutStep(1);
+$('cutTick').onclick = () => { const p = isPiece(cur()) ? cur() : (S.onlyOne ? oneCurrent() : null); if (!p) { toast('Tap a piece first, or use ◀ ▶'); return; } commit(); p.cut = !p.cut; paintAll(); renderPanel(); save(); toast(p.cut ? `${p.name} marked cut` : `${p.name} not cut`); };
 $('quiet').addEventListener('pointerdown', ev => { ev.stopPropagation(); setQuiet(false); });
 $('bHide').onclick = () => setHide(true); $('chip').onclick = () => setHide(false);
 const fullscreen = async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); } catch { toast("Full screen isn't available here. On iPad, add the page to the Home Screen."); } };
@@ -1191,7 +1235,7 @@ document.addEventListener('keydown', ev => {
   const k = ev.key, mod = ev.metaKey || ev.ctrlKey;
   if (mod && k.toLowerCase() === 'z') { ev.preventDefault(); ev.shiftKey ? redoFn() : undo(); return; }
   if (mod) return;
-  if (k === 'Escape') { if (S.quiet) setQuiet(false); else if (document.body.classList.contains('calfocus')) setCalFocus(false); else if (S.calib) toggleCal(false); else if (S.tool !== 'move') setTool('move'); else select(null); return; }
+  if (k === 'Escape') { if (S.quiet) setQuiet(false); else if (S.step === 'cut') setStep('prep'); else if (document.body.classList.contains('calfocus')) setCalFocus(false); else if (S.calib) toggleCal(false); else if (S.tool !== 'move') setTool('move'); else select(null); return; }
   const keys = { q: () => setQuiet(!S.quiet), h: () => setHide(!S.hideCtl), f: fullscreen, v: () => setTool('move'), l: () => setTool('line'), m: () => setTool('mark'),
     g: () => disp('grid', !S.disp.grid), t: () => disp('bias', !S.disp.bias), n: () => { S.snap = !S.snap; renderDisplay(); renderCtx(); toast(`Snap ${S.snap ? 'on' : 'off'}`); }, 0: resetView };
   if (keys[k.toLowerCase()] && !ev.shiftKey) { keys[k.toLowerCase()](); return; }
@@ -1266,7 +1310,8 @@ async function boot() {
   let st = null;
   try { st = await dbGet('v3'); } catch {}
   if (st) Object.assign(S, { cal: st.cal || S.cal, disp: { ...S.disp, ...st.disp }, sens: st.sens || 200, snap: st.snap !== false, showSheet: st.showSheet !== false, onlyOne: !!st.onlyOne, dimCut: st.dimCut !== false, oneId: st.oneId });
-  computeH(); resetView(); renderTools(); renderUndo(); renderCtx();
+  S.step = st?.cal?.screen ? 'prep' : 'mat';
+  computeH(); resetView(); renderTools(); renderUndo(); renderCtx(); renderSteps();
   if (st && (st.files?.length || st.pieces?.length)) {
     S.files = st.files || [];
     toast('Opening your project…', 60000);
@@ -1282,9 +1327,10 @@ async function boot() {
     renderPanel();
     await openFile(new Blob([SAMPLE], { type: 'image/svg+xml' }), 'Example pattern.svg', true);
     hist.length = 0; renderUndo();
-    toast('Example pattern loaded. Calibrate on the Mat tab, then Mark pieces.', 4500);
+    toast('Step 1: match the corners to your mat. Then 2 Pattern to lay out pieces, and 3 Cut to project them at true size.', 6000);
   }
   checkScreen();
+  if (S.step === 'mat') toggleCal(true); else computeH();
 }
 boot();
 })();

@@ -722,7 +722,7 @@ function pieceFromMask(sh, m, r, D, holes, name) {
     x: X, y: Y, r: sh.r, fx: sh.fx, scale: sh.scale, cut: false, hidden: false, locked: false, lines: [], src: sh.id };
   p.home = { x: p.x, y: p.y, r: p.r, fx: p.fx };
   p.homeL = [(bx + bw/2)/sh.ppm - sh.wmm/2, (by + bh/2)/sh.ppm - sh.hmm/2];
-  p.detached = true; p._bx = bx; p._by = by;
+  p.detached = true; p._bx = bx; p._by = by; p.hb = [bx, by];
   return p;
 }
 function dilate(m, w, h, r) {
@@ -1028,8 +1028,8 @@ function renderCtx() {
   else if (sl) h = `<button class="tb" data-a="grain">Make this the grain</button><button class="tb" data-a="flip">Flip across line</button>${isPiece(sl.o) ? '<button class="tb" data-a="mirror">Mirror on fold</button>' : ''}<button class="tb warn" data-a="del">Delete line</button>`;
   else if (S.tool === 'scissors') h = `<span class="msg">${S.cutMode === 'lasso' ? 'Draw around an area to cut it out as its own piece' : 'Draw a line right across a piece to split it in two'}</span><div class="seg"><button class="tb" data-a="cLasso" aria-pressed="${S.cutMode === 'lasso'}">Cut out</button><button class="tb" data-a="cSplit" aria-pressed="${S.cutMode === 'split'}">Split</button></div><button class="tb go" data-a="done">Done</button>`;
   else if (S.tool === 'line') h = `<span class="msg">Draw a straight line along a fold, grainline or edge. Snap ${S.snap ? 'on' : 'off'}.</span><button class="tb" data-a="done">Done</button>`;
-  else if (S.tool === 'move' && S.multi.size > 1) h = `<span class="msg"><b style="color:var(--accent)">${S.multi.size} selected.</b> Drag any of them to move them together. Shift-click or tick in the list to add or remove.</span><button class="tb" data-a="desel">Deselect</button>`;
-  else if (S.tool === 'move' && cur()) { const o = cur(); h = `<span class="msg"><b style="color:var(--accent)">${isPiece(o) ? 'Piece' : 'Pattern'} selected:</b> ${o.name.replace(/[<&]/g, '')}. ${o.locked || S.lock ? 'It’s locked.' : 'Drag to move it, two fingers to turn.' + (!isPiece(o) && followers(o).length ? ' Its marked pieces move with it.' : '')}</span><button class="tb" data-a="desel">Deselect</button>`; }
+  else if (S.tool === 'move' && S.multi.size > 1) h = `<span class="msg"><b style="color:var(--accent)">${S.multi.size} selected.</b> Drag any of them to move them together. Shift-click or tick in the list to add or remove.</span>${[...S.multi].map(byId).filter(isPiece).length > 1 ? '<button class="tb" data-a="combine">Combine</button>' : ''}<button class="tb" data-a="desel">Deselect</button>`;
+  else if (S.tool === 'move' && cur()) { const o = cur(); h = `<span class="msg"><b style="color:var(--accent)">${isPiece(o) ? 'Piece' : 'Pattern'} selected:</b> ${o.name.replace(/[<&]/g, '')}. ${o.locked || S.lock ? 'It’s locked.' : 'Drag to move it, two fingers to turn.' + (!isPiece(o) && followers(o).length ? ' Its marked pieces move with it.' : '')}</span>${isPiece(o) && o.hb ? '<button class="tb" data-a="putback">Put back in pattern</button>' : ''}<button class="tb" data-a="desel">Deselect</button>`; }
   else if (S.tool === 'move' && all().some(visible)) h = `<span class="msg">${S.showSheet && S.pieces.some(p => attached(p) && sheetShown(p)) ? 'Tap the pattern to select it; marked pieces move with it. To move one piece, untick Show the PDF sheet or pick it on the Pieces tab.' : 'Tap the pattern or a piece to select it. Dragging the empty mat moves everything.'}</span>`;
   c.innerHTML = h; c.hidden = !h;
 }
@@ -1039,7 +1039,7 @@ $('ctx').onclick = ev => {
     calDone: () => toggleCal(false), calFocus: () => setCalFocus(true), mShape: () => { S.markMode = 'shape'; renderCtx(); }, mFill: () => { S.markMode = 'fill'; renderCtx(); },
     find: findPieces, done: () => setTool('move'), grain: () => { S.grainMenu = true; renderCtx(); }, gx: () => { S.grainMenu = false; renderCtx(); },
     g90: () => makeGrain(90), g135: () => makeGrain(135), g45: () => makeGrain(45), g0: () => makeGrain(0),
-    cLasso: () => { S.cutMode = 'lasso'; renderCtx(); }, cSplit: () => { S.cutMode = 'split'; renderCtx(); }, flip: flipAcross, mirror: mirrorOnFold, del: deleteLine, desel: () => select(null),
+    cLasso: () => { S.cutMode = 'lasso'; renderCtx(); }, cSplit: () => { S.cutMode = 'split'; renderCtx(); }, flip: flipAcross, mirror: mirrorOnFold, del: deleteLine, desel: () => select(null), combine: () => combinePieces([...S.multi].map(byId).filter(isPiece)), putback: () => isPiece(cur()) && returnToPattern(cur()),
   })[a]?.();
 };
 /* ===== scissors: cut an area out of the sheet or a piece, or split a piece in two ===== */
@@ -1055,12 +1055,48 @@ function maskedCopy(src, mask) {
   const x = c.getContext('2d'); x.drawImage(src, 0, 0); x.globalCompositeOperation = 'destination-out'; x.drawImage(mask, 0, 0); return c;
 }
 function eraseFromSheet(sh, pc, bx, by) {
-  const m = document.createElement('canvas'); m.width = sh.canvas.width; m.height = sh.canvas.height;
+  if (!sh._base) sh._base = sh.canvas;
+  const m = document.createElement('canvas'); m.width = sh._base.width; m.height = sh._base.height;
   const x = m.getContext('2d'); if (sh._mask) x.drawImage(sh._mask, 0, 0); x.drawImage(pc, bx, by);
   sh._mask = m; sh._maskDirty = true; sh.cutCount = (sh.cutCount || 0) + 1;
-  sh.canvas = maskedCopy(sh.canvas, pc.width === m.width && pc.height === m.height && !bx && !by ? pc : (() => { const t = document.createElement('canvas'); t.width = m.width; t.height = m.height; t.getContext('2d').drawImage(pc, bx, by); return t; })());
+  sh.canvas = maskedCopy(sh._base, m);
 }
-function applyMask(sh) { if (sh._mask && sh._mask.width === sh.canvas.width && sh._mask.height === sh.canvas.height) sh.canvas = maskedCopy(sh.canvas, sh._mask); }
+function applyMask(sh) { sh._base = sh.canvas; if (sh._mask && sh._mask.width === sh.canvas.width && sh._mask.height === sh.canvas.height) sh.canvas = maskedCopy(sh._base, sh._mask); }
+// put a piece cut from the pattern back into it
+function returnToPattern(p) {
+  const sh = sheetOf(p);
+  if (!sh || !p.hb || !sh._mask || !sh._base || Math.abs(p.ppm - sh.ppm) > 1e-6) { toast('This piece wasn’t cut straight from the pattern, so it can’t go back in. Use Undo, or Combine it with its neighbors.'); return; }
+  commit();
+  const m = document.createElement('canvas'); m.width = sh._mask.width; m.height = sh._mask.height;
+  const x = m.getContext('2d'); x.drawImage(sh._mask, 0, 0); x.globalCompositeOperation = 'destination-out'; x.drawImage(p.canvas, p.hb[0], p.hb[1]);
+  sh._mask = m; sh._maskDirty = true; sh.cutCount = Math.max(0, (sh.cutCount || 1) - 1);
+  sh.canvas = maskedCopy(sh._base, m);
+  S.pieces = S.pieces.filter(q => q !== p);
+  sync(); select(sh.id); save(); toast(`${p.name} is back in the pattern`);
+}
+// merge selected pieces into one, keeping exactly where each sits now
+function combinePieces(list) {
+  if (list.length < 2) { toast('Select two or more pieces to combine'); return; }
+  const ppm = Math.max(...list.map(o => o.ppm));
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const o of list) for (const [sx, sy] of [[-1,-1],[1,-1],[1,1],[-1,1]]) { const [X, Y] = fromObj(o, sx*o.wmm/2, sy*o.hmm/2); x0 = Math.min(x0, X); y0 = Math.min(y0, Y); x1 = Math.max(x1, X); y1 = Math.max(y1, Y); }
+  const W = Math.ceil((x1 - x0)*ppm), H = Math.ceil((y1 - y0)*ppm);
+  if (W*H > 25e6) { toast('Those pieces are too far apart to combine. Move them next to each other first.'); return; }
+  commit();
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const cx = c.getContext('2d');
+  for (const o of list) {
+    const t = o.r*Math.PI/180, co = Math.cos(t), si = Math.sin(t), k = ppm*o.scale/o.ppm, f = o.fx;
+    const lx = -o.wmm/2*f*o.scale, ly = -o.hmm/2*o.scale;
+    cx.setTransform(k*f*co, k*f*si, -k*si, k*co, ppm*(o.x - x0 + lx*co - ly*si), ppm*(o.y - y0 + lx*si + ly*co));
+    cx.drawImage(o.canvas, 0, 0);
+  }
+  const first = list[0];
+  const p = { id: uid(), kind: 'piece', name: first.name, canvas: c, wmm: W/ppm, hmm: H/ppm, ppm, x: (x0 + x1)/2, y: (y0 + y1)/2, r: 0, fx: 1, scale: 1,
+    cut: list.every(o => o.cut), hidden: false, locked: false, lines: [], src: first.src, detached: true };
+  const at = S.pieces.indexOf(first);
+  S.pieces = S.pieces.filter(o => !list.includes(o)); S.pieces.splice(Math.max(0, Math.min(at, S.pieces.length)), 0, p);
+  sync(); select(p.id); renderPanel(); save(); toast(`Combined ${list.length} pieces into ${p.name}`);
+}
 function pickAny([X, Y]) {   // like pickAt, but pieces sitting on the sheet count too
   for (const o of all().filter(visible).reverse()) {
     const [lx, ly] = toObj(o, X, Y);
@@ -1090,7 +1126,7 @@ function pieceFromPath(o, path, name) {
   const p = { id: uid(), kind: 'piece', name: name || `Piece ${S.pieces.length + 1}`, canvas: c, wmm: bw/o.ppm, hmm: bh/o.ppm, ppm: o.ppm,
     x: X, y: Y, r: o.r, fx: o.fx, scale: o.scale, cut: false, hidden: false, locked: false, lines: [], src: sh ? sh.id : null,
     detached: true, _bx: bx, _by: by };
-  if (!isPiece(o)) { p.homeL = toObj(o, X, Y); p.home = { x: X, y: Y, r: p.r, fx: p.fx }; }
+  if (!isPiece(o)) { p.homeL = toObj(o, X, Y); p.home = { x: X, y: Y, r: p.r, fx: p.fx }; p.hb = [bx, by]; }
   return p;
 }
 function eraseFromPiece(o, path) {   // keep only what's outside the path

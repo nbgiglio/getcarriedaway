@@ -58,7 +58,7 @@ body.sheetview .obj.piece{filter:drop-shadow(0 0 3px var(--accent))}
 #tabs{display:grid;grid-template-columns:1fr 1fr 56px;border-bottom:1px solid var(--line)}
 #tabs button{height:44px;border:0;background:transparent;cursor:pointer;font:600 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--dim);border-bottom:2px solid transparent}
 #tabs button[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent)}
-.pane{overflow:auto;flex:1}
+#drawer{overflow:auto}.pane{flex:none}
 #drawer h2{margin:0;font:600 11px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
 #drawer h3{margin:0;font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sec{padding:14px;display:flex;flex-direction:column;gap:10px;border-bottom:1px solid var(--line)}
@@ -170,6 +170,7 @@ body.dragging #drop{display:grid}
   <button class="tb" id="bQuiet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 13A9 9 0 1111 3a7 7 0 0010 10z"/></svg>Quiet<kbd>Q</kbd></button>
   <button class="tb" id="bHide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3l18 18M10.6 5.1A11 11 0 0112 5c7 0 11 7 11 7a18 18 0 01-3.2 4M6.6 6.6A18 18 0 001 12s4 7 11 7a10 10 0 005.4-1.6"/></svg>Hide controls<kbd>H</kbd></button>
   <button class="tb" id="bFull"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>Full screen<kbd>F</kbd></button>
+  <button class="tb" id="bOpts" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Options</button>
   <button class="tb" id="bPanel" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 4h18v16H3zM15 4v16"/></svg>Panel</button>
 </nav>
 
@@ -186,9 +187,6 @@ body.dragging #drop{display:grid}
       <button class="tb" id="pLevel">Level 0°</button><button class="tb" id="pFlip">Flip</button><button class="tb" id="pCenter">Centre on mat</button>
       <button class="tb warn" id="pDel">Unmark</button>
     </div>
-  </div>
-  <div id="tabs" role="tablist">
-    <button role="tab" data-tab="pattern">Pattern</button><button role="tab" data-tab="pieces">Pieces</button><button role="tab" data-tab="display" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg></button>
   </div>
 
   <div class="pane" data-pane="mat">
@@ -247,6 +245,7 @@ body.dragging #drop{display:grid}
   </div>
 
   <div class="pane" data-pane="display">
+    <div class="sec" style="flex-direction:row;align-items:center;justify-content:space-between"><h2>Display options</h2><button class="tb" id="optsClose" style="height:34px">Close</button></div>
     <div class="sec">
       <h2>Screen</h2>
       <div class="seg" id="dBg"><button class="tb" data-bg="dark">Dark</button><button class="tb" data-bg="light">Light</button></div>
@@ -638,9 +637,9 @@ async function openFile(blob, name, silent) {
   if (silent) { $('toast').classList.remove('show'); return; }
   const [mw, mh] = calMM(), big = pages.some(p => p.wmm > mw + 1 || p.hmm > mh + 1);
   const sz = pages.length === 1 ? ` (${Math.round(pages[0].wmm / 10)} × ${Math.round(pages[0].hmm / 10)} cm)` : '';
-  toast((pages.length > 1 ? `Opened ${pages.length} pages. For print-at-home pages, use Put pages together in the Pattern tab.` : `Opened ${name}${sz}.`) +
+  toast((pages.length > 1 ? `Opened ${pages.length} pages. For print-at-home pages, use Put pages together in the panel.` : `Opened ${name}${sz}.`) +
     (big ? ' It’s bigger than your mat: drag it to move, or use Bring an area onto the mat.' : ' Next: Mark pieces, or move it onto your fabric.') +
-    (hid && !ex ? ' Earlier patterns are hidden; turn them back on in the Pattern tab.' : ''), 6500);
+    (hid && !ex ? ' Earlier patterns are hidden; turn them back on in the panel.' : ''), 6500);
 }
 async function rebuildFile(f) {
   const pages = await sheetsFor(f), old = S.sheets.filter(s => s.fileId === f.id), first = old[0];
@@ -786,7 +785,7 @@ async function findPieces() {
   for (const { sh, m, r } of found) { const p = pieceFromMask(sh, m, r, 1, true); p.seedOf = r.seed; S.pieces.push(p); eraseFromSheet(sh, p.canvas, p._bx, p._by); }
   sync(); renderPanel(); save();
   setTool('move');
-  toast(`Found ${found.length} piece${found.length > 1 ? 's' : ''}. Back in Move. Unmark anything that isn't a piece on the Pieces tab.`, 5000);
+  toast(`Found ${found.length} piece${found.length > 1 ? 's' : ''}. Back in Move. Unmark anything that isn't a piece in the panel.`, 5000);
 }
 
 /* ===== lines: snap, grain, flip, mirror on fold ===== */
@@ -1021,7 +1020,7 @@ function bringToMat(w) {
 function renderCtx() {
   const c = $('ctx'); let h = '';
   const sl = selLineObj();
-  if (S.calib) h = `<span class="msg">Drag each red corner onto the matching corner of your mat. Arrows in the Mat tab fine-tune.</span><button class="tb" data-a="calFocus">Hide menus</button><button class="tb go" data-a="calDone">Done</button>`;
+  if (S.calib) h = `<span class="msg">Drag each red corner onto the matching corner of your mat. Arrows in the panel fine-tune.</span><button class="tb" data-a="calFocus">Hide menus</button><button class="tb go" data-a="calDone">Done</button>`;
   else if (S.tool === 'mark') h = `<span class="msg">Tap inside each piece</span><div class="seg"><button class="tb" data-a="mShape" aria-pressed="${S.markMode === 'shape'}" title="Take the whole outline, inner lines and all">Shape</button><button class="tb" data-a="mFill" aria-pressed="${S.markMode === 'fill'}" title="Fill just the area you tap, up to the nearest line">Fill</button></div><button class="tb" data-a="find">✦ Find for me</button><button class="tb go" data-a="done">Done</button>`;
   else if (S.tool === 'bring') h = `<span class="msg">The brass outline is your mat. Tap the area you want on it.</span><button class="tb" data-a="done">Cancel</button>`;
   else if (sl && S.grainMenu) h = `<span class="msg">How is this piece cut?</span><button class="tb" data-a="g90">Straight grain 0°</button><button class="tb" data-a="g135">Bias ⟋</button><button class="tb" data-a="g45">Bias ⟍</button><button class="tb" data-a="g0">Cross grain 90°</button><button class="tb" data-a="gx">Cancel</button>`;
@@ -1030,7 +1029,7 @@ function renderCtx() {
   else if (S.tool === 'line') h = `<span class="msg">Draw a straight line along a fold, grainline or edge. Snap ${S.snap ? 'on' : 'off'}.</span><button class="tb" data-a="done">Done</button>`;
   else if (S.tool === 'move' && S.multi.size > 1) h = `<span class="msg"><b style="color:var(--accent)">${S.multi.size} selected.</b> Drag any of them to move them together. Shift-click or tick in the list to add or remove.</span>${[...S.multi].map(byId).filter(isPiece).length > 1 ? '<button class="tb" data-a="combine">Combine</button>' : ''}<button class="tb" data-a="desel">Deselect</button>`;
   else if (S.tool === 'move' && cur()) { const o = cur(); h = `<span class="msg"><b style="color:var(--accent)">${isPiece(o) ? 'Piece' : 'Pattern'} selected:</b> ${o.name.replace(/[<&]/g, '')}. ${o.locked || S.lock ? 'It’s locked.' : 'Drag to move it, two fingers to turn.' + (!isPiece(o) && followers(o).length ? ' Its marked pieces move with it.' : '')}</span>${isPiece(o) && o.hb ? '<button class="tb" data-a="putback">Put back in pattern</button>' : ''}<button class="tb" data-a="desel">Deselect</button>`; }
-  else if (S.tool === 'move' && all().some(visible)) h = `<span class="msg">${S.showSheet && S.pieces.some(p => attached(p) && sheetShown(p)) ? 'Tap the pattern to select it; marked pieces move with it. To move one piece, untick Show the PDF sheet or pick it on the Pieces tab.' : 'Tap the pattern or a piece to select it. Dragging the empty mat moves everything.'}</span>`;
+  else if (S.tool === 'move' && all().some(visible)) h = `<span class="msg">${S.showSheet && S.pieces.some(p => attached(p) && sheetShown(p)) ? 'Tap the pattern to select it; marked pieces move with it. To move one piece, untick Show the PDF sheet or pick it in the panel.' : 'Tap the pattern or a piece to select it. Dragging the empty mat moves everything.'}</span>`;
   c.innerHTML = h; c.hidden = !h;
 }
 $('ctx').onclick = ev => {
@@ -1185,11 +1184,10 @@ const ico = {
   unlock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 017.5-2"/></svg>',
 };
 function renderPanel() {
-  // step 1 shows only the mat settings; step 2 shows Pattern / Pieces, with Settings behind the gear
-  if (S.step === 'mat') S.tab = 'mat'; else if (S.tab === 'mat') S.tab = 'pattern';
-  $('tabs').hidden = S.step === 'mat';
-  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === S.tab));
-  document.querySelectorAll('.pane').forEach(p => p.hidden = p.dataset.pane !== S.tab);
+  // step 1: mat settings only. Step 2: pattern and pieces together. Display options only from the Options button.
+  const show = S.opts ? ['display'] : S.step === 'mat' ? ['mat'] : ['pattern', 'pieces'];
+  document.querySelectorAll('.pane').forEach(p => p.hidden = !show.includes(p.dataset.pane));
+  $('bOpts').setAttribute('aria-pressed', !!S.opts);
   const pl = $('pieces'); pl.innerHTML = '';
   $('noPieces').hidden = S.pieces.length + S.sheets.length > 0;
   [...S.sheets, ...S.pieces].forEach(p => {
@@ -1283,11 +1281,8 @@ function renderDisplay() {
   $('gBright').value = D.gridBright; $('bOn').checked = D.bias; $('bW').value = D.biasW; $('bBright').value = D.biasBright; $('snapOn').checked = S.snap;
   $('sens').value = S.sens;
 }
-// the Mat tab is the Mat step: always the calibrated (keystoned) view with the corners showing
-document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
-  const t = b.dataset.tab;
-  S.tab = t; renderPanel();
-});
+$('bOpts').onclick = () => { S.opts = !S.opts; if (S.opts) { $('drawer').hidden = false; $('bPanel').setAttribute('aria-pressed', true); $('drawer').scrollTop = 0; } renderPanel(); computeH(); };
+$('optsClose').onclick = () => { S.opts = false; renderPanel(); };
 const edit = fn => () => { const o = cur(); if (!o) return; commit(); const f = followers(o); fn(o); paint(o); if (o.fx === f[0]?.p.fx || !f.length) carry(o, f); if (isPiece(o)) o.detached = true; renderProps(); save(); };
 $('pName').oninput = ev => { const o = cur(); if (o) { o.name = ev.target.value; save(); } };
 $('pName').onchange = () => renderPanel();
@@ -1320,6 +1315,7 @@ document.querySelectorAll('#cUnit [data-u]').forEach(b => b.onclick = () => {
 const calInput = () => { S.cal.w = Math.max(1, +$('cW').value || 1); S.cal.h = Math.max(1, +$('cH').value || 1); computeH(); save(); };
 $('cW').onchange = calInput; $('cH').onchange = calInput;
 function setStep(st) {
+  S.opts = false;
   if (st === 'mat') { S.tool = 'move'; document.body.classList.remove('cutting'); toggleCal(true); renderTools(); return; }
   S.step = st;
   if (S.calib) { S.calib = false; setCalFocus(false); }

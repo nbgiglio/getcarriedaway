@@ -129,7 +129,8 @@ body.calfocus #rail,body.calfocus #drawer,body.calfocus #ctx,body.calfocus #zoom
 #banner{position:fixed;z-index:20003;left:50%;top:calc(env(safe-area-inset-top,0px) + 70px);transform:translateX(-50%);max-width:min(440px,calc(100vw - 32px));flex-direction:column;align-items:stretch;padding:14px;gap:8px}
 #banner p{margin:0;font-size:13px;line-height:1.5}
 #quiet{position:fixed;inset:0;z-index:20000;background:#000;display:none;align-items:flex-end;justify-content:center;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 28px);font:500 12px var(--mono);letter-spacing:.14em;color:#33373e}
-body.quiet #quiet{display:flex}
+body.quiet #grid{visibility:hidden}
+body.quiet #bQuiet,body.quiet #cutQuiet{border-color:var(--accent);color:var(--accent)}
 #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 60px);transform:translateX(-50%);z-index:20001;padding:10px 16px;border-radius:999px;background:#fff;color:#111;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:calc(100vw - 32px);text-align:center}
 #toast.show{opacity:1}
 #drop{position:fixed;inset:0;z-index:20002;border:3px dashed var(--accent);display:none;place-items:center;font:600 20px var(--sans);color:var(--accent);background:#000a}
@@ -184,7 +185,7 @@ body.dragging #drop{display:grid}
     <div class="row" id="scaleRow"><label for="pScale">Scale %</label><input id="pScale" type="number" step="0.1" min="10"></div>
     <div class="btns">
       <button class="tb" data-rot="-1">−1°</button><button class="tb" data-rot="1">+1°</button><button class="tb" data-rot="90">+90°</button>
-      <button class="tb" id="pLevel">Level 0°</button><button class="tb" id="pFlip">Flip</button><button class="tb" id="pCenter">Centre on mat</button>
+      <button class="tb" id="pLevel">Level 0°</button><button class="tb" id="pFlip">Flip</button><button class="tb" id="pDup">Duplicate</button><button class="tb" id="pDupM" title="A flipped copy, for left and right pieces">Mirrored copy</button><button class="tb" id="pCenter">Centre on mat</button>
       <button class="tb warn" id="pDel">Unmark</button>
     </div>
   </div>
@@ -274,8 +275,9 @@ body.dragging #drop{display:grid}
         <kbd>R</kbd><span>Turn 90°</span>
         <kbd>0</kbd><span>Back to true size</span>
         <kbd>G T N</kbd><span>Grid · Bias strips · Snap</span>
-        <kbd>Q H F</kbd><span>Quiet · Hide controls · Full screen</span>
+        <kbd>Q H F</kbd><span>Quiet (hide grid) · Hide controls · Full screen</span>
         <kbd>⌘Z ⇧⌘Z</kbd><span>Undo · Redo</span>
+        <kbd>⌘D ⇧⌘D</kbd><span>Duplicate · Mirrored copy</span>
         <kbd>Esc</kbd><span>Back to Move, or let go</span>
       </div>
       <p class="note">Drag a piece to move it. Drag the empty mat to move everything. Two fingers on a piece turn it; two fingers on the mat zoom.</p>
@@ -299,7 +301,6 @@ body.dragging #drop{display:grid}
 <button id="zoomChip" hidden></button>
 <div id="banner" class="bar" hidden><p><b>Check your calibration.</b> The screen changed size, so the grid may no longer match your mat and the pattern may not be true size.</p><div class="btns"><button class="tb go" id="bReCal">Recalibrate corners</button><button class="tb" id="bIgnore">Ignore</button></div></div>
 <input type="file" id="file" accept="application/pdf,.pdf,image/*,.svg" multiple hidden>
-<div id="quiet">QUIET · TAP TO RETURN</div>
 <div id="toast" role="status"></div>
 <div id="drop">Drop a pattern to add it</div>
 
@@ -1027,8 +1028,8 @@ function renderCtx() {
   else if (sl) h = `<button class="tb" data-a="grain">Make this the grain</button><button class="tb" data-a="flip">Flip across line</button>${isPiece(sl.o) ? '<button class="tb" data-a="mirror">Mirror on fold</button>' : ''}<button class="tb warn" data-a="del">Delete line</button>`;
   else if (S.tool === 'scissors') h = `<span class="msg">${S.cutMode === 'lasso' ? 'Draw around an area to cut it out as its own piece' : 'Draw a line right across a piece to split it in two'}</span><div class="seg"><button class="tb" data-a="cLasso" aria-pressed="${S.cutMode === 'lasso'}">Cut out</button><button class="tb" data-a="cSplit" aria-pressed="${S.cutMode === 'split'}">Split</button></div><button class="tb go" data-a="done">Done</button>`;
   else if (S.tool === 'line') h = `<span class="msg">Draw a straight line along a fold, grainline or edge. Snap ${S.snap ? 'on' : 'off'}.</span><button class="tb" data-a="done">Done</button>`;
-  else if (S.tool === 'move' && S.multi.size > 1) h = `<span class="msg"><b style="color:var(--accent)">${S.multi.size} selected.</b> Drag any of them to move them together. Shift-click or tick in the list to add or remove.</span>${[...S.multi].map(byId).filter(isPiece).length > 1 ? '<button class="tb" data-a="combine">Combine</button>' : ''}<button class="tb" data-a="desel">Deselect</button>`;
-  else if (S.tool === 'move' && cur()) { const o = cur(); h = `<span class="msg"><b style="color:var(--accent)">${isPiece(o) ? 'Piece' : 'Pattern'} selected:</b> ${o.name.replace(/[<&]/g, '')}. ${o.locked || S.lock ? 'It’s locked.' : 'Drag to move it, two fingers to turn.' + (!isPiece(o) && followers(o).length ? ' Its marked pieces move with it.' : '')}</span>${isPiece(o) && o.hb ? '<button class="tb" data-a="putback">Put back in pattern</button>' : ''}<button class="tb" data-a="desel">Deselect</button>`; }
+  else if (S.tool === 'move' && S.multi.size > 1) h = `<span class="msg"><b style="color:var(--accent)">${S.multi.size} selected.</b> Drag any of them to move them together. Shift-click or tick in the list to add or remove.</span>${[...S.multi].map(byId).filter(isPiece).length > 1 ? '<button class="tb" data-a="combine">Combine</button><button class="tb" data-a="dup">Duplicate</button>' : ''}<button class="tb" data-a="desel">Deselect</button>`;
+  else if (S.tool === 'move' && cur()) { const o = cur(); h = `<span class="msg"><b style="color:var(--accent)">${isPiece(o) ? 'Piece' : 'Pattern'} selected:</b> ${o.name.replace(/[<&]/g, '')}. ${o.locked || S.lock ? 'It’s locked.' : 'Drag to move it, two fingers to turn.' + (!isPiece(o) && followers(o).length ? ' Its marked pieces move with it.' : '')}</span>${isPiece(o) ? '<button class="tb" data-a="dup">Duplicate</button><button class="tb" data-a="dupm">Mirrored copy</button>' : ''}${isPiece(o) && o.hb ? '<button class="tb" data-a="putback">Put back in pattern</button>' : ''}<button class="tb" data-a="desel">Deselect</button>`; }
   else if (S.tool === 'move' && all().some(visible)) h = `<span class="msg">${S.showSheet && S.pieces.some(p => attached(p) && sheetShown(p)) ? 'Tap the pattern to select it; marked pieces move with it. To move one piece, untick Show the PDF sheet or pick it in the panel.' : 'Tap the pattern or a piece to select it. Dragging the empty mat moves everything.'}</span>`;
   c.innerHTML = h; c.hidden = !h;
 }
@@ -1038,7 +1039,7 @@ $('ctx').onclick = ev => {
     calDone: () => toggleCal(false), calFocus: () => setCalFocus(true), mShape: () => { S.markMode = 'shape'; renderCtx(); }, mFill: () => { S.markMode = 'fill'; renderCtx(); },
     find: findPieces, done: () => setTool('move'), grain: () => { S.grainMenu = true; renderCtx(); }, gx: () => { S.grainMenu = false; renderCtx(); },
     g90: () => makeGrain(90), g135: () => makeGrain(135), g45: () => makeGrain(45), g0: () => makeGrain(0),
-    cLasso: () => { S.cutMode = 'lasso'; renderCtx(); }, cSplit: () => { S.cutMode = 'split'; renderCtx(); }, flip: flipAcross, mirror: mirrorOnFold, del: deleteLine, desel: () => select(null), combine: () => combinePieces([...S.multi].map(byId).filter(isPiece)), putback: () => isPiece(cur()) && returnToPattern(cur()),
+    cLasso: () => { S.cutMode = 'lasso'; renderCtx(); }, cSplit: () => { S.cutMode = 'split'; renderCtx(); }, flip: flipAcross, mirror: mirrorOnFold, del: deleteLine, desel: () => select(null), combine: () => combinePieces([...S.multi].map(byId).filter(isPiece)), dup: () => duplicatePieces(selPieces(), false), dupm: () => duplicatePieces(selPieces(), true), putback: () => isPiece(cur()) && returnToPattern(cur()),
   })[a]?.();
 };
 /* ===== scissors: cut an area out of the sheet or a piece, or split a piece in two ===== */
@@ -1074,6 +1075,23 @@ function returnToPattern(p) {
   sync(); select(sh.id); save(); toast(`${p.name} is back in the pattern`);
 }
 // merge selected pieces into one, keeping exactly where each sits now
+// copies of the selected pieces, offset so they don't sit on top of the originals
+function duplicatePieces(list, mirror) {
+  list = list.filter(isPiece);
+  if (!list.length) { toast('Select a piece to copy'); return; }
+  commit();
+  const made = list.map(o => {
+    const q = { ...o, id: uid(), name: `${o.name} ${mirror ? 'mirrored' : 'copy'}`, x: o.x + 20, y: o.y + 20, cut: false, locked: false, hidden: false,
+      fx: mirror ? -o.fx : o.fx, lines: (o.lines || []).map(l => ({ ...l, id: uid(), a: [...l.a], b: [...l.b] })), detached: true, hb: null, homeL: null, home: null, seedOf: null, blob: o.blob };
+    q._blobOf = o._blobOf === o.canvas ? q.canvas : null;
+    S.pieces.splice(S.pieces.indexOf(o) + 1, 0, q); return q;
+  });
+  sync(); S.sel = made[0].id; S.multi = new Set(made.map(q => q.id)); paintAll(); renderPanel(); renderCtx(); save();
+  toast(made.length > 1 ? `Made ${made.length} ${mirror ? 'mirrored copies' : 'copies'}` : `Made ${made[0].name}`);
+}
+const selPieces = () => { const l = [...S.multi].map(byId).filter(isPiece); return l.length ? l : isPiece(cur()) ? [cur()] : []; };
+$('pDup').onclick = () => duplicatePieces(selPieces(), false);
+$('pDupM').onclick = () => duplicatePieces(selPieces(), true);
 function combinePieces(list) {
   if (list.length < 2) { toast('Select two or more pieces to combine'); return; }
   const ppm = Math.max(...list.map(o => o.ppm));
@@ -1251,6 +1269,7 @@ function renderProps() {
   const set = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v; };
   set('pName', o.name); set('pRot', +(((o.r % 360) + 540) % 360 - 180).toFixed(1)); set('pScale', +(o.scale*100).toFixed(1));
   $('scaleRow').hidden = isPiece(o);
+  $('pDup').hidden = $('pDupM').hidden = !isPiece(o);
   $('pDel').textContent = isPiece(o) ? 'Unmark' : 'Remove page';
 }
 function renderMat() {
@@ -1321,7 +1340,7 @@ function setStep(st) {
   if (S.calib) { S.calib = false; setCalFocus(false); }
   if (st === 'prep' && !['pattern', 'pieces', 'display'].includes(S.tab)) S.tab = 'pattern';
   document.body.classList.toggle('cutting', st === 'cut');
-  if (st === 'cut') { ['cutPrev', 'cutNext', 'cutTick'].forEach(id => $(id).hidden = !S.pieces.length); S.sel = null; S.selLine = null; resetView(); setQuiet(false); toast('Cutting at true size. Drag pieces onto your fabric. ← Pattern goes back.', 4000); }
+  if (st === 'cut') { ['cutPrev', 'cutNext', 'cutTick'].forEach(id => $(id).hidden = !S.pieces.length); S.sel = null; S.selLine = null; resetView(); toast('Cutting at true size. Drag pieces onto your fabric. ← Pattern goes back.', 4000); }
   renderTools(); renderSteps(); renderPanel(); renderCtx(); computeH(); paintAll(); save();
 }
 function renderSteps() {
@@ -1370,15 +1389,15 @@ $('bNew').onclick = () => {
   commit(); S.files = []; S.sheets = []; S.pieces = []; S.sel = null; S.selLine = null; S.showSheet = true; sync(); renderPanel(); renderCtx(); save(); toast('Project cleared. Undo brings it back; calibration is kept.');
 };
 $('bPanel').onclick = () => { $('drawer').hidden = !$('drawer').hidden; $('bPanel').setAttribute('aria-pressed', !$('drawer').hidden); computeH(); };
-const setQuiet = on => { S.quiet = on; document.body.classList.toggle('quiet', on); };
+// Quiet hides the mat grid and outline so only the pattern is projected
+const setQuiet = on => { S.quiet = on; document.body.classList.toggle('quiet', on); $('bQuiet').setAttribute('aria-pressed', on); toast(on ? 'Grid hidden. Tap Quiet again to bring it back.' : 'Grid back'); };
 const setHide = on => { S.hideCtl = on; document.body.classList.toggle('hidectl', on); if (on) toast('Press H, or tap CONTROLS in the top-left corner, to bring everything back'); };
-$('bQuiet').onclick = () => setQuiet(true);
+$('bQuiet').onclick = () => setQuiet(!S.quiet);
 $('cutBack').onclick = () => setStep('prep');
-$('cutQuiet').onclick = () => setQuiet(true);
+$('cutQuiet').onclick = () => setQuiet(!S.quiet);
 const cutStep = d => { const l = S.pieces.filter(p => !p.hidden && !p.cut); if (!l.length) { toast('No pieces left to cut'); return; } S.onlyOne = true; const i = l.indexOf(oneCurrent()); S.oneId = l[(i + d + l.length) % l.length].id; sync(); select(S.oneId); toast(cur().name); };
 $('cutPrev').onclick = () => cutStep(-1); $('cutNext').onclick = () => cutStep(1);
 $('cutTick').onclick = () => { const p = isPiece(cur()) ? cur() : (S.onlyOne ? oneCurrent() : null); if (!p) { toast('Tap a piece first, or use ◀ ▶'); return; } commit(); p.cut = !p.cut; paintAll(); renderPanel(); save(); toast(p.cut ? `${p.name} marked cut` : `${p.name} not cut`); };
-$('quiet').addEventListener('pointerdown', ev => { ev.stopPropagation(); setQuiet(false); });
 $('bHide').onclick = () => setHide(true); $('chip').onclick = () => setHide(false);
 const fullscreen = async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); } catch { toast("Full screen isn't available here. On iPad, add the page to the Home Screen."); } };
 $('bFull').onclick = fullscreen;
@@ -1409,9 +1428,10 @@ window.addEventListener('resize', () => { computeH(); clearTimeout(rz); rz = set
 document.addEventListener('keydown', ev => {
   if (ev.target.matches('input, select')) return;
   const k = ev.key, mod = ev.metaKey || ev.ctrlKey;
+  if (mod && k.toLowerCase() === 'd') { ev.preventDefault(); duplicatePieces(selPieces(), ev.shiftKey); return; }
   if (mod && k.toLowerCase() === 'z') { ev.preventDefault(); ev.shiftKey ? redoFn() : undo(); return; }
   if (mod) return;
-  if (k === 'Escape') { if (S.quiet) setQuiet(false); else if (S.step === 'cut') setStep('prep'); else if (document.body.classList.contains('calfocus')) setCalFocus(false); else if (S.calib) toggleCal(false); else if (S.tool !== 'move') setTool('move'); else select(null); return; }
+  if (k === 'Escape') { if (S.step === 'cut') setStep('prep'); else if (document.body.classList.contains('calfocus')) setCalFocus(false); else if (S.calib) toggleCal(false); else if (S.tool !== 'move') setTool('move'); else select(null); return; }
   const keys = { q: () => setQuiet(!S.quiet), h: () => setHide(!S.hideCtl), f: fullscreen, v: () => setTool('move'), l: () => setTool('line'), m: () => setTool('mark'), x: () => setTool('scissors'),
     g: () => disp('grid', !S.disp.grid), '=': () => pzOn() && zoomPz(1.25), '+': () => pzOn() && zoomPz(1.25), '-': () => pzOn() && zoomPz(1/1.25), t: () => disp('bias', !S.disp.bias), n: () => { S.snap = !S.snap; renderDisplay(); renderCtx(); toast(`Snap ${S.snap ? 'on' : 'off'}`); }, 0: () => pzOn() ? fitPz() : resetView() };
   if (keys[k.toLowerCase()] && !ev.shiftKey) { keys[k.toLowerCase()](); return; }

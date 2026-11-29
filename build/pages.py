@@ -170,7 +170,7 @@ steps = [
  ('Open your pattern', "On the Pattern tab, tap Open PDF. Untick sizes you aren't using. For print-at-home pages, use Put pages together and set the trim until the lines meet.", 'SCREENSHOT · SIZES LIST'),
  ('Mark the pieces', "Tap Mark pieces, then Find for me, or tap inside each piece. Shape takes the whole outline; Fill stops at the nearest line. Unmark anything that isn't a piece, then tap Done.", 'SCREENSHOT · MARKED PIECES'),
  ('Open folds and line up the grain', 'Choose Line and draw along a place-on-fold line; it snaps onto the pattern. Tap Mirror on fold to see the whole piece. Draw along the grainline and tap Make this the grain to turn the piece square to the mat.', 'SCREENSHOT · MIRRORED PIECE'),
- ('Cut and tick off', "Untick Show the PDF sheet, then turn on Show one piece at a time. Drag the piece onto your fabric, turn it with two fingers or the 1° buttons, and tick it once it's cut. Press Q to black out the projector while you check your fabric.", 'PHOTO · CUTTING ON THE MAT'),
+ ('Cut and tick off', "Tap 3 Cut: the menus disappear and the pattern projects at true size on your calibrated mat. Use the arrows at the bottom to show one piece at a time, drag it onto your fabric, and tap ✓ Cut once it's cut. Press Q to hide the grid so only the pattern shows on your fabric.", 'PHOTO · CUTTING ON THE MAT'),
 ]
 need = [
  ('A tablet or laptop', 'iPad works best. In Safari, tap Share, then Add to Home Screen, for full screen.'),
@@ -178,7 +178,7 @@ need = [
  ('A gridded cutting mat', 'Its printed grid is what Lightbench calibrates against.'),
  ('A projector PDF', 'A0 or projector files work best. Print-at-home pages can be put together.'),
 ]
-keys = [('V L M','Move · Line · Mark'),('[ ]','Turn 1° (Shift 0.1°)'),('Arrows','Nudge 1 mm'),('R','Turn 90°'),('Q','Quiet (black screen)'),('H','Hide controls'),('G T','Grid · Bias strips'),('0','Back to true size')]
+keys = [('V L M','Move · Line · Mark'),('[ ]','Turn 1° (Shift 0.1°)'),('Arrows','Nudge 1 mm'),('R','Turn 90°'),('Q','Quiet (hide the grid)'),('H','Hide controls'),('G T','Grid · Bias strips'),('0','Back to true size')]
 instr = head('Lightbench · Get Carrie’d Away', 'How to project sewing patterns at true size onto your cutting mat with Lightbench.') + header('tools') + f'''<main>
 <div class="wrap"><nav class="crumbs" aria-label="Breadcrumb"><a href="/">HOME</a><span>/</span><span>TOOLS</span><span>/</span><span class="here" aria-current="page">LIGHTBENCH</span></nav></div>
 <section class="wrap page-head" style="padding-top:40px">

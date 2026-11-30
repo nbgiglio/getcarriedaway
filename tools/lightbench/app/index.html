@@ -1083,6 +1083,8 @@ function duplicatePieces(list, mirror) {
   const made = list.map(o => {
     const q = { ...o, id: uid(), name: `${o.name} ${mirror ? 'mirrored' : 'copy'}`, x: o.x + 20, y: o.y + 20, cut: false, locked: false, hidden: false,
       fx: mirror ? -o.fx : o.fx, lines: (o.lines || []).map(l => ({ ...l, id: uid(), a: [...l.a], b: [...l.b] })), detached: true, hb: null, homeL: null, home: null, seedOf: null, blob: o.blob };
+    // each piece needs its own canvas: one canvas can only be drawn in one place on the page
+    const c = document.createElement('canvas'); c.width = o.canvas.width; c.height = o.canvas.height; c.getContext('2d').drawImage(o.canvas, 0, 0); q.canvas = c;
     q._blobOf = o._blobOf === o.canvas ? q.canvas : null;
     S.pieces.splice(S.pieces.indexOf(o) + 1, 0, q); return q;
   });

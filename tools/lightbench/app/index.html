@@ -182,7 +182,7 @@ body.dragging #drop{display:grid}
     <div class="pair"><h3 id="propsTitle">Selected</h3></div>
     <div class="row"><label for="pName">Name</label><input id="pName" type="text"></div>
     <div class="row"><label for="pRot">Rotation °</label><input id="pRot" type="number" step="0.1"></div>
-    <div class="row" id="scaleRow"><label for="pScale">Scale %</label><input id="pScale" type="number" step="0.1" min="10"></div>
+    <div class="row" id="scaleRow"><label for="pScale">Scale %</label><div class="pair"><input id="pScale" class="inp" type="number" step="0.5" min="10"><button class="tb" id="pScale100" style="flex:none;height:32px;padding:0 10px">100%</button></div></div>
     <div class="btns">
       <button class="tb" data-rot="-1">−1°</button><button class="tb" data-rot="1">+1°</button><button class="tb" data-rot="90">+90°</button>
       <button class="tb" id="pLevel">Level 0°</button><button class="tb" id="pFlip">Flip</button><button class="tb" id="pDup">Duplicate</button><button class="tb" id="pDupM" title="A flipped copy, for left and right pieces">Mirrored copy</button><button class="tb" id="pCenter">Centre on mat</button>
@@ -1097,18 +1097,19 @@ function combinePieces(list) {
   const ppm = Math.max(...list.map(o => o.ppm));
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const o of list) for (const [sx, sy] of [[-1,-1],[1,-1],[1,1],[-1,1]]) { const [X, Y] = fromObj(o, sx*o.wmm/2, sy*o.hmm/2); x0 = Math.min(x0, X); y0 = Math.min(y0, Y); x1 = Math.max(x1, X); y1 = Math.max(y1, Y); }
-  const W = Math.ceil((x1 - x0)*ppm), H = Math.ceil((y1 - y0)*ppm);
+  const sc = list.every(o => Math.abs(o.scale - list[0].scale) < 1e-6) ? list[0].scale : 1;   // keep a shared scale as the piece's scale
+  const W = Math.ceil((x1 - x0)*ppm/sc), H = Math.ceil((y1 - y0)*ppm/sc);
   if (W*H > 25e6) { toast('Those pieces are too far apart to combine. Move them next to each other first.'); return; }
   commit();
   const c = document.createElement('canvas'); c.width = W; c.height = H; const cx = c.getContext('2d');
   for (const o of list) {
-    const t = o.r*Math.PI/180, co = Math.cos(t), si = Math.sin(t), k = ppm*o.scale/o.ppm, f = o.fx;
+    const t = o.r*Math.PI/180, co = Math.cos(t), si = Math.sin(t), k = ppm*o.scale/o.ppm/sc, f = o.fx;
     const lx = -o.wmm/2*f*o.scale, ly = -o.hmm/2*o.scale;
-    cx.setTransform(k*f*co, k*f*si, -k*si, k*co, ppm*(o.x - x0 + lx*co - ly*si), ppm*(o.y - y0 + lx*si + ly*co));
+    cx.setTransform(k*f*co, k*f*si, -k*si, k*co, ppm/sc*(o.x - x0 + lx*co - ly*si), ppm/sc*(o.y - y0 + lx*si + ly*co));
     cx.drawImage(o.canvas, 0, 0);
   }
   const first = list[0];
-  const p = { id: uid(), kind: 'piece', name: first.name, canvas: c, wmm: W/ppm, hmm: H/ppm, ppm, x: (x0 + x1)/2, y: (y0 + y1)/2, r: 0, fx: 1, scale: 1,
+  const p = { id: uid(), kind: 'piece', name: first.name, canvas: c, wmm: W/ppm, hmm: H/ppm, ppm, x: (x0 + x1)/2, y: (y0 + y1)/2, r: 0, fx: 1, scale: sc,
     cut: list.every(o => o.cut), hidden: false, locked: false, lines: [], src: first.src, detached: true };
   const at = S.pieces.indexOf(first);
   S.pieces = S.pieces.filter(o => !list.includes(o)); S.pieces.splice(Math.max(0, Math.min(at, S.pieces.length)), 0, p);
@@ -1211,7 +1212,7 @@ function renderPanel() {
   [...S.sheets, ...S.pieces].forEach(p => {
     const li = document.createElement('li'), whole = !isPiece(p), chosen = S.multi.has(p.id) || S.sel === p.id;
     li.className = [chosen && 'on', p.cut && 'cut', p.hidden && 'off', whole && 'whole'].filter(Boolean).join(' ');
-    li.innerHTML = `<input type="checkbox" title="Select" aria-label="Select ${p.name.replace(/"/g, '')}" ${chosen ? 'checked' : ''}><span class="nm"></span>${whole ? `<span class="tag">${p.cutCount ? 'Rest of pattern' : 'Whole pattern'}</span>` : `<button class="sm cutb" data-a="cut" aria-pressed="${!!p.cut}" title="Mark as cut">✂</button>`}<button class="sm" data-a="lock" aria-pressed="${!!p.locked}" title="Lock">${p.locked ? ico.lock : ico.unlock}</button><button class="sm" data-a="eye" aria-pressed="${!p.hidden}" title="Show or hide">${p.hidden ? ico.eyeOff : ico.eye}</button>`;
+    li.innerHTML = `<input type="checkbox" title="Select" aria-label="Select ${p.name.replace(/"/g, '')}" ${chosen ? 'checked' : ''}><span class="nm"></span>${Math.abs((p.scale || 1) - 1) > 1e-6 ? `<span class="tag">${+(p.scale*100).toFixed(1)}%</span>` : ''}${whole ? `<span class="tag">${p.cutCount ? 'Rest of pattern' : 'Whole pattern'}</span>` : `<button class="sm cutb" data-a="cut" aria-pressed="${!!p.cut}" title="Mark as cut">✂</button>`}<button class="sm" data-a="lock" aria-pressed="${!!p.locked}" title="Lock">${p.locked ? ico.lock : ico.unlock}</button><button class="sm" data-a="eye" aria-pressed="${!p.hidden}" title="Show or hide">${p.hidden ? ico.eyeOff : ico.eye}</button>`;
     li.querySelector('.nm').textContent = p.name;
     li.querySelector('input').onclick = ev => { ev.stopPropagation(); toggleMulti(p.id); };
     li.querySelector('[data-a=cut]')?.addEventListener('click', ev => { ev.stopPropagation(); commit(); p.cut = !p.cut; paintAll(); renderPanel(); save(); });
@@ -1268,7 +1269,7 @@ function renderProps() {
   $('propsTitle').textContent = isPiece(o) ? `Piece · ${o.name}` : `Pattern · ${o.name}`;
   const set = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v; };
   set('pName', o.name); set('pRot', +(((o.r % 360) + 540) % 360 - 180).toFixed(1)); set('pScale', +(o.scale*100).toFixed(1));
-  $('scaleRow').hidden = isPiece(o);
+  $('scaleRow').hidden = false;
   $('pDup').hidden = $('pDupM').hidden = !isPiece(o);
   $('pDel').textContent = isPiece(o) ? 'Unmark' : 'Remove page';
 }
@@ -1306,7 +1307,8 @@ const edit = fn => () => { const o = cur(); if (!o) return; commit(); const f = 
 $('pName').oninput = ev => { const o = cur(); if (o) { o.name = ev.target.value; save(); } };
 $('pName').onchange = () => renderPanel();
 $('pRot').onchange = ev => edit(o => o.r = +ev.target.value || 0)();
-$('pScale').onchange = ev => edit(o => o.scale = Math.max(10, +ev.target.value || 100)/100)();
+$('pScale').onchange = ev => { edit(o => o.scale = Math.max(10, +ev.target.value || 100)/100)(); renderPanel(); };
+$('pScale100').onclick = () => { edit(o => o.scale = 1)(); renderPanel(); };
 document.querySelectorAll('#props [data-rot]').forEach(b => b.onclick = edit(o => o.r += +b.dataset.rot));
 $('pLevel').onclick = edit(o => o.r = 0);
 $('pFlip').onclick = edit(o => o.fx *= -1);
